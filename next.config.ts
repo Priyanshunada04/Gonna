@@ -32,10 +32,6 @@ const nextConfig: NextConfig = {
     // Images are remote Unsplash URLs or local data: previews; serve them as-is.
     unoptimized: true,
   },
-  // Don't block publishing or preview deploys on errors if the emitted JS is valid
-  typescript: {
-    ignoreBuildErrors: true,
-  },
   allowedDevOrigins: makePublicPreviewOrigin ? [makePublicPreviewOrigin] : [],
   env: {
     // Public values only. Anything listed here is inlined into the browser bundle.
