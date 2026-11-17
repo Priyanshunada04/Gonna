@@ -49,6 +49,47 @@ const emptyExtraction = (): ReelExtraction =>
   ) as ReelExtraction
 
 const analyzeReelURL = '/api/analyze-reel'
+const uploadMaxEdge = 1600
+const uploadJpegQuality = 0.85
+
+// Downscale to at most 1600px on the long edge and re-encode as JPEG so uploads
+// stay well under Vercel's 4.5 MB request body limit. Falls back to the original
+// file if the browser can't decode or encode it; the server still enforces 8 MB.
+async function prepareScreenshotUpload(file: File): Promise<File> {
+  const objectURL = URL.createObjectURL(file)
+  try {
+    const image = new window.Image()
+    image.decoding = 'async'
+    image.src = objectURL
+    await image.decode()
+
+    const scale = Math.min(1, uploadMaxEdge / Math.max(image.naturalWidth, image.naturalHeight))
+    const width = Math.max(1, Math.round(image.naturalWidth * scale))
+    const height = Math.max(1, Math.round(image.naturalHeight * scale))
+
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d')
+    if (!context) return file
+    // JPEG has no alpha; paint transparent PNG/WebP areas white instead of black.
+    context.fillStyle = '#ffffff'
+    context.fillRect(0, 0, width, height)
+    context.imageSmoothingQuality = 'high'
+    context.drawImage(image, 0, 0, width, height)
+
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, 'image/jpeg', uploadJpegQuality),
+    )
+    if (!blob) return file
+    const name = `${file.name.replace(/\.[^.]+$/, '') || 'screenshot'}.jpg`
+    return new File([blob], name, { type: 'image/jpeg' })
+  } catch {
+    return file
+  } finally {
+    URL.revokeObjectURL(objectURL)
+  }
+}
 
 const seedCommitments: Commitment[] = [
   { id: 'ml', title: 'ML class', days: [1, 3], start: '10:00', end: '11:30', kind: 'class' },
@@ -535,7 +576,7 @@ function SaveScreen({
     setReading(true)
     try {
       const formData = new FormData()
-      formData.append('image', screenshot)
+      formData.append('image', await prepareScreenshotUpload(screenshot))
       const response = await fetch(analyzeReelURL, {
         method: 'POST',
         body: formData,
