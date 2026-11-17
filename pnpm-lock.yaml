@@ -39,6 +39,9 @@ importers:
       oxfmt:
         specifier: ^0.73.0
         version: 0.73.0
+      playwright-core:
+        specifier: 1.50.1
+        version: 1.50.1
       postcss:
         specifier: ^8.5.0
         version: 8.5.32
@@ -791,6 +794,11 @@ packages:
     resolution: {integrity: sha512-V7+vQEJ06Z+c5tSye8S+nHUfI51xoXIXjHQ99cQtKUkQqqO1kO/KCJUfZXuB47h/YBlDhah2H3hdUGXn8ie0oA==}
     engines: {node: '>=8.6'}
 
+  playwright-core@1.50.1:
+    resolution: {integrity: sha512-ra9fsNWayuYumt+NiM069M6OkcRb1FZSK8bgi66AtpFoWkg2+y0bJSNmkFrWhMbEBbVKC/EruAHH3g0zmtwGmQ==}
+    engines: {node: '>=18'}
+    hasBin: true
+
   postcss@8.5.23:
     resolution: {integrity: sha512-g50586zr4bZmwFiTlflMu8E0bDTb5I5gertgwAKmsdUlTQIhZtunzUlD1WSzwcVWPoAVpsrA6vlfCD7oXvRwgg==}
     engines: {node: ^10 || ^12 || >=14}
@@ -1451,6 +1459,8 @@ snapshots:
 
   picomatch@2.3.2:
     optional: true
+
+  playwright-core@1.50.1: {}
 
   postcss@8.5.23:
     dependencies:

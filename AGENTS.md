@@ -55,6 +55,10 @@ Use pnpm (`npx pnpm@10` if it isn't installed).
 - `pnpm install`
 - `pnpm dev` – http://localhost:3000
 - `pnpm build` – type-checks and builds; run before committing.
+- `pnpm test:e2e` – with `pnpm dev` running, clicks through both ways into saving a reel
+  (`scripts/e2e/clickthrough.mjs`) in the installed Google Chrome via `playwright-core`.
+  `/api/analyze-reel` is mocked. Screenshots go to `test-results/e2e/` (git-ignored).
+  Env: `E2E_BASE_URL`, `CHROME_PATH`, `E2E_SCREENSHOTS`.
 
 ## Rules
 

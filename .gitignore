@@ -11,6 +11,7 @@ next-env.d.ts
 *-debug.log*
 logs/
 *.log
+test-results/
 .claude-replay.*
 .figma/runtime/
 .tmp-*
