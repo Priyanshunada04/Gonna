@@ -2,6 +2,7 @@
 
 import Image from 'next/image'
 import { useEffect, useState, type ChangeEvent, type ReactNode } from 'react'
+import { describeReelLink, parseReelLink } from '@/lib/reel-link'
 
 const bakeryImage =
   'https://images.unsplash.com/photo-1548538931-b47653628cdc?crop=entropy&cs=tinysrgb&fit=crop&fm=jpg&q=85&w=1200'
@@ -33,10 +34,24 @@ type Plan = {
   image: string
   reelUrl: string
   savedAt: string
+  // Time of day ("HH:MM") you're free until, from the slot picked when saving.
+  freeUntil?: string
+  // Saved from a shared link and not named yet; the title is the "Saved reel" placeholder.
+  untitled?: boolean
 }
 
 type Stats = { resolved: number; went: number; released: number }
-type View = 'home' | 'week' | 'save' | 'confirm' | 'lock' | 'moment' | 'checkin'
+export type View =
+  | 'home'
+  | 'week'
+  | 'save'
+  | 'quick-save'
+  | 'details'
+  | 'add-screenshot'
+  | 'confirm'
+  | 'lock'
+  | 'moment'
+  | 'checkin'
 type ExtractedKey = 'name' | 'type' | 'area' | 'hours' | 'cost' | 'dates'
 type ExtractedField = { value: string; source: string; confidence: number }
 type ReelExtraction = Record<ExtractedKey, ExtractedField>
@@ -51,6 +66,39 @@ const emptyExtraction = (): ReelExtraction =>
 const analyzeReelURL = '/api/analyze-reel'
 const uploadMaxEdge = 1600
 const uploadJpegQuality = 0.85
+const thumbnailWidth = 400
+const thumbnailMaxBytes = 60 * 1024
+const thumbnailQualities = [0.72, 0.6, 0.48]
+
+// Paints `source` onto a white canvas at `scale` (JPEG has no alpha, so transparent
+// PNG/WebP areas come out white instead of black). Null if there's no 2D context.
+function drawScaled(
+  source: CanvasImageSource,
+  sourceWidth: number,
+  sourceHeight: number,
+  scale: number,
+) {
+  const width = Math.max(1, Math.round(sourceWidth * scale))
+  const height = Math.max(1, Math.round(sourceHeight * scale))
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const context = canvas.getContext('2d')
+  if (!context) return null
+  context.fillStyle = '#ffffff'
+  context.fillRect(0, 0, width, height)
+  context.imageSmoothingQuality = 'high'
+  context.drawImage(source, 0, 0, width, height)
+  return canvas
+}
+
+async function decodeImage(objectURL: string) {
+  const image = new window.Image()
+  image.decoding = 'async'
+  image.src = objectURL
+  await image.decode()
+  return image
+}
 
 // Downscale to at most 1600px on the long edge and re-encode as JPEG so uploads
 // stay well under Vercel's 4.5 MB request body limit. Falls back to the original
@@ -58,25 +106,10 @@ const uploadJpegQuality = 0.85
 async function prepareScreenshotUpload(file: File): Promise<File> {
   const objectURL = URL.createObjectURL(file)
   try {
-    const image = new window.Image()
-    image.decoding = 'async'
-    image.src = objectURL
-    await image.decode()
-
+    const image = await decodeImage(objectURL)
     const scale = Math.min(1, uploadMaxEdge / Math.max(image.naturalWidth, image.naturalHeight))
-    const width = Math.max(1, Math.round(image.naturalWidth * scale))
-    const height = Math.max(1, Math.round(image.naturalHeight * scale))
-
-    const canvas = document.createElement('canvas')
-    canvas.width = width
-    canvas.height = height
-    const context = canvas.getContext('2d')
-    if (!context) return file
-    // JPEG has no alpha; paint transparent PNG/WebP areas white instead of black.
-    context.fillStyle = '#ffffff'
-    context.fillRect(0, 0, width, height)
-    context.imageSmoothingQuality = 'high'
-    context.drawImage(image, 0, 0, width, height)
+    const canvas = drawScaled(image, image.naturalWidth, image.naturalHeight, scale)
+    if (!canvas) return file
 
     const blob = await new Promise<Blob | null>((resolve) =>
       canvas.toBlob(resolve, 'image/jpeg', uploadJpegQuality),
@@ -86,6 +119,41 @@ async function prepareScreenshotUpload(file: File): Promise<File> {
     return new File([blob], name, { type: 'image/jpeg' })
   } catch {
     return file
+  } finally {
+    URL.revokeObjectURL(objectURL)
+  }
+}
+
+// Bytes of JPEG inside a base64 data: URL.
+const dataURLBytes = (dataURL: string) => {
+  const base64 = dataURL.slice(dataURL.indexOf(',') + 1)
+  return Math.floor((base64.length * 3) / 4) - (base64.match(/=+$/)?.[0].length ?? 0)
+}
+
+// A ~400px-wide JPEG data: URL of the screenshot, small enough (≤ 60 KB) to keep with
+// the plan in localStorage. Steps the quality down, then the size. '' if it can't be made.
+async function makeScreenshotThumbnail(file: File): Promise<string> {
+  const objectURL = URL.createObjectURL(file)
+  try {
+    const image = await decodeImage(objectURL)
+    let canvas = drawScaled(
+      image,
+      image.naturalWidth,
+      image.naturalHeight,
+      Math.min(1, thumbnailWidth / image.naturalWidth),
+    )
+    for (let attempt = 0; canvas && attempt < 4; attempt++) {
+      for (const quality of thumbnailQualities) {
+        const dataURL = canvas.toDataURL('image/jpeg', quality)
+        if (dataURL.startsWith('data:image/jpeg') && dataURLBytes(dataURL) <= thumbnailMaxBytes) {
+          return dataURL
+        }
+      }
+      canvas = drawScaled(canvas, canvas.width, canvas.height, 0.75)
+    }
+    return ''
+  } catch {
+    return ''
   } finally {
     URL.revokeObjectURL(objectURL)
   }
@@ -144,24 +212,38 @@ const seedPlans: Plan[] = [
 const seedStats: Stats = { resolved: 9, went: 6, released: 3 }
 const seedNow = '2026-11-15T09:30'
 
-function useStoredState<T>(key: string, initialValue: T) {
+function useStoredState<T>(key: string, initialValue: T, migrate?: (saved: T) => T) {
   const [value, setValue] = useState<T>(initialValue)
   const [loaded, setLoaded] = useState(false)
   useEffect(() => {
     try {
       const saved = localStorage.getItem(key)
-      if (saved) setValue(JSON.parse(saved) as T)
+      if (saved) {
+        const parsed = JSON.parse(saved) as T
+        setValue(migrate ? migrate(parsed) : parsed)
+      }
     } catch {
       localStorage.removeItem(key)
     } finally {
       setLoaded(true)
     }
+    // `migrate` only matters on the first load, so it's left out of the deps.
   }, [key])
   useEffect(() => {
-    if (loaded) localStorage.setItem(key, JSON.stringify(value))
+    if (!loaded) return
+    try {
+      localStorage.setItem(key, JSON.stringify(value))
+    } catch {
+      // Storage full or blocked: keep working in memory rather than crashing the app.
+    }
   }, [key, loaded, value])
   return [value, setValue] as const
 }
+
+// Plans saved before thumbnails existed carry this stock photo; show the link icon instead.
+const legacyStockImage = bakeryImage
+const migratePlans = (plans: Plan[]) =>
+  plans.map((plan) => (plan.image === legacyStockImage ? { ...plan, image: '' } : plan))
 
 const parseLocal = (value: string) => new Date(`${value}:00`)
 const formatTime = (value: string | Date) =>
@@ -181,6 +263,53 @@ const formatPlanTime = (value: string) =>
     minute: undefined,
   }).format(parseLocal(value))
 
+type WhenChoice = { label: string; reason?: string; when: string; freeUntil?: string }
+const whenSuggestions: WhenChoice[] = [
+  { label: 'Sun 10 AM', reason: 'free until 2', when: '2026-11-15T10:00', freeUntil: '14:00' },
+  { label: 'Sat 4 PM', reason: 'free until 7', when: '2026-11-21T16:00', freeUntil: '19:00' },
+  { label: 'Next Sun 11 AM', when: '2026-11-22T11:00' },
+]
+const whenFallbacks: WhenChoice[] = [
+  { label: 'This weekend', when: '2026-11-21T10:00' },
+  { label: 'Someday', when: '2026-12-01T10:00' },
+]
+const defaultWhen = whenSuggestions[0]
+const findWhenChoice = (label: string) =>
+  [...whenSuggestions, ...whenFallbacks].find((choice) => choice.label === label) ?? defaultWhen
+
+const savedPlaceholderTitle = 'Saved reel'
+const planMeta = (plan: Plan) =>
+  [plan.type, plan.area].filter(Boolean).join(' · ') ||
+  `Reel from ${describeReelLink(plan.reelUrl).host}`
+const planDetailLine = (plan: Plan) =>
+  [plan.type, plan.area, plan.detail].filter(Boolean).join(' · ')
+const reelHref = (plan: Plan) => parseReelLink(plan.reelUrl) ?? undefined
+
+// "2:00 PM" you're free until on the plan's day: the slot picked when saving, otherwise the
+// next commitment that day. Null when nothing is known.
+function planFreeUntil(plan: Plan, commitments: Commitment[]) {
+  const time = plan.when.slice(11, 16)
+  const next =
+    plan.freeUntil ??
+    commitments
+      .filter((item) => item.days.includes(parseLocal(plan.when).getDay()) && item.start > time)
+      .map((item) => item.start)
+      .sort()[0]
+  return next && next > time ? formatTime(`${plan.when.slice(0, 10)}T${next}`) : null
+}
+
+// "today", "yesterday", "Sunday" or "on Nov 2", relative to the demo clock.
+function savedDayLabel(savedAt: string, now: string) {
+  const startOfDay = (value: string) => parseLocal(`${value.slice(0, 10)}T00:00`).getTime()
+  const days = Math.round((startOfDay(now) - startOfDay(savedAt)) / (24 * 60 * 60 * 1000))
+  if (days === 0) return 'today'
+  if (days === 1) return 'yesterday'
+  const date = parseLocal(savedAt)
+  if (days > 1 && days < 7)
+    return new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(date)
+  return `on ${new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(date)}`
+}
+
 type IconName =
   | 'arrow'
   | 'back'
@@ -189,6 +318,7 @@ type IconName =
   | 'check'
   | 'chevron'
   | 'clock'
+  | 'edit'
   | 'link'
   | 'mic'
   | 'plus'
@@ -226,6 +356,12 @@ function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
       <>
         <circle cx="12" cy="12" r="9" />
         <path d="M12 7v5l3 2" />
+      </>
+    ),
+    edit: (
+      <>
+        <path d="M4 20h4L19 9l-4-4L4 16Z" />
+        <path d="m13.5 6.5 4 4" />
       </>
     ),
     link: (
@@ -477,7 +613,13 @@ function PlanRow({
 }) {
   return (
     <button className="plan-row" onClick={onClick}>
-      <Image src={image} alt="" width={50} height={50} unoptimized />
+      {image ? (
+        <Image src={image} alt="" width={50} height={50} unoptimized />
+      ) : (
+        <span className="plan-placeholder">
+          <Icon name="link" />
+        </span>
+      )}
       <span className="plan-copy">
         <b>{title}</b>
         <small>{meta}</small>
@@ -527,7 +669,7 @@ function HomeScreen({
               key={plan.id}
               image={plan.image}
               title={plan.title}
-              meta={`${plan.type} · ${plan.area}`}
+              meta={planMeta(plan)}
               time={formatPlanTime(plan.when)}
               onClick={() => openPlan(plan.id)}
             />
@@ -549,14 +691,108 @@ function HomeScreen({
   )
 }
 
+// The one way into saving: a reel link, from /save?u= or pasted here. Continue goes to
+// the same "When do you want to go?" screen either way.
 function SaveScreen({
+  now,
+  initialLink,
+  onContinue,
+  onBack,
+}: {
+  now: string
+  initialLink: string
+  onContinue: (reelUrl: string) => void
+  onBack: () => void
+}) {
+  const [link, setLink] = useState(initialLink)
+  const [pasteFailed, setPasteFailed] = useState(false)
+  const reelUrl = parseReelLink(link)
+  const showInvalid = link.trim() !== '' && !reelUrl
+  const note = pasteFailed
+    ? 'Couldn’t read the clipboard. Paste the link into the field instead.'
+    : showInvalid
+      ? 'That doesn’t look like a reel link yet.'
+      : ''
+
+  const paste = async () => {
+    try {
+      const text = await navigator.clipboard.readText()
+      setLink(text.trim())
+      setPasteFailed(false)
+    } catch {
+      setPasteFailed(true)
+    }
+  }
+
+  return (
+    <div className="screen">
+      <StatusBar now={now} />
+      <Header title="Save a reel" onBack={onBack} />
+      <main className="content save-content">
+        <div>
+          <h1>Turn a save into a plan.</h1>
+          <p className="intro">Paste the reel link from Instagram (Share → Copy link).</p>
+        </div>
+        <form
+          className="field-group"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (reelUrl) onContinue(reelUrl)
+          }}
+        >
+          <label htmlFor="reel-link">Reel link</label>
+          <div className={`link-field ${showInvalid ? 'invalid' : ''} ${reelUrl ? 'valid' : ''}`}>
+            <Icon name={reelUrl ? 'check' : 'link'} size={18} />
+            <input
+              id="reel-link"
+              type="text"
+              inputMode="url"
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder="instagram.com/reel/…"
+              value={link}
+              onChange={(event) => {
+                setLink(event.target.value)
+                setPasteFailed(false)
+              }}
+              aria-invalid={showInvalid}
+              aria-describedby="reel-link-note"
+            />
+            <button type="button" className="paste-btn" onClick={paste}>
+              Paste
+            </button>
+          </div>
+          <small id="reel-link-note" className="field-note" aria-live="polite">
+            {note}
+          </small>
+        </form>
+        <div className="privacy-note">
+          <span>
+            <Icon name="check" size={15} />
+          </span>
+          <p>Your Instagram login is never needed. Gonna only reads what you share.</p>
+        </div>
+        <PrimaryButton onClick={() => reelUrl && onContinue(reelUrl)} disabled={!reelUrl}>
+          Continue
+        </PrimaryButton>
+      </main>
+    </div>
+  )
+}
+
+// Optional, after the plan is saved: a screenshot Gonna reads to fill in the details.
+function ScreenshotScreen({
   navigate,
   now,
+  plan,
   onAnalyzed,
 }: {
   navigate: (view: View) => void
   now: string
-  onAnalyzed: (result: ReelExtraction, failed: boolean, preview: string) => void
+  plan: Plan
+  onAnalyzed: (result: ReelExtraction, failed: boolean, preview: string, thumbnail: string) => void
 }) {
   const [screenshot, setScreenshot] = useState<File | null>(null)
   const [preview, setPreview] = useState('')
@@ -574,6 +810,8 @@ function SaveScreen({
   const read = async () => {
     if (!screenshot) return
     setReading(true)
+    // Made alongside the upload; never throws, so it can't affect the analysis.
+    const thumbnail = makeScreenshotThumbnail(screenshot)
     try {
       const formData = new FormData()
       formData.append('image', await prepareScreenshotUpload(screenshot))
@@ -583,28 +821,28 @@ function SaveScreen({
       })
       if (!response.ok) throw new Error('analysis failed')
       const result = (await response.json()) as ReelExtraction
-      onAnalyzed(result, false, preview)
+      onAnalyzed(result, false, preview, await thumbnail)
     } catch {
-      onAnalyzed(emptyExtraction(), true, preview)
+      onAnalyzed(emptyExtraction(), true, preview, await thumbnail)
     }
     navigate('confirm')
   }
   return (
     <div className="screen">
       <StatusBar now={now} />
-      <Header title="Save a reel" onBack={() => navigate('home')} />
+      <Header title="Add details" onBack={() => navigate('details')} />
       <main className="content save-content">
         <div>
-          <h1>Turn a save into a plan.</h1>
+          <h1>Let Gonna fill in the details.</h1>
           <p className="intro">
-            We’ll pull out the useful details. You decide when it belongs in your life.
+            Add a screenshot of the reel. You’ll check everything before it’s added.
           </p>
         </div>
         <div className="field-group">
           <label>Reel link</label>
           <div className="link-chip">
             <Icon name="link" size={18} />
-            <span>instagram.com/reel/C8x...</span>
+            <span>{describeReelLink(plan.reelUrl).label}</span>
             <Icon name="check" size={17} />
           </div>
         </div>
@@ -626,12 +864,6 @@ function SaveScreen({
             />
           )}
         </label>
-        <div className="privacy-note">
-          <span>
-            <Icon name="check" size={15} />
-          </span>
-          <p>Your Instagram login is never needed. Gonna only reads what you share.</p>
-        </div>
         {reading && (
           <span className="progress">
             <i />
@@ -645,6 +877,169 @@ function SaveScreen({
   )
 }
 
+function WhenPicker({ when, setWhen }: { when: string; setWhen: (value: string) => void }) {
+  return (
+    <>
+      <div className="suggestions">
+        {whenSuggestions.map(({ label, reason }) => (
+          <button
+            key={label}
+            className={`suggestion-chip ${when === label ? 'selected' : ''}`}
+            onClick={() => setWhen(label)}
+          >
+            <b>{label}</b>
+            {reason && <small>{reason}</small>}
+          </button>
+        ))}
+      </div>
+      <div className="secondary-chips">
+        {whenFallbacks.map(({ label }) => (
+          <button
+            key={label}
+            onClick={() => setWhen(label)}
+            className={when === label ? 'active' : ''}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </>
+  )
+}
+
+function ReelLinkCard({ href }: { href: string }) {
+  const { host, label } = describeReelLink(href)
+  return (
+    <a className="reel-link-card" href={href} target="_blank" rel="noopener noreferrer">
+      <span className="reel-link-icon">
+        <Icon name="link" size={18} />
+      </span>
+      <span className="reel-link-copy">
+        <b>Reel from {host}</b>
+        <small>{label}</small>
+      </span>
+      <Icon name="arrow" size={16} />
+    </a>
+  )
+}
+
+function QuickSaveScreen({
+  now,
+  reelUrl,
+  onSave,
+  onBack,
+}: {
+  now: string
+  reelUrl: string
+  onSave: (when: string) => void
+  onBack: () => void
+}) {
+  const [when, setWhen] = useState(defaultWhen.label)
+  return (
+    <div className="screen">
+      <StatusBar now={now} />
+      <Header title="Save a reel" onBack={onBack} />
+      <main className="content quick-save-content">
+        <ReelLinkCard href={reelUrl} />
+        <section className="when-section">
+          <span className="step-label">MAKE IT REAL</span>
+          <h1>When do you want to go?</h1>
+          <p className="intro">Pick a time now. Details can come later, or not at all.</p>
+          <WhenPicker when={when} setWhen={setWhen} />
+        </section>
+        <PrimaryButton onClick={() => onSave(when)} icon="check">
+          Save the plan
+        </PrimaryButton>
+      </main>
+    </div>
+  )
+}
+
+function DetailsScreen({
+  now,
+  plan,
+  onScreenshot,
+  onName,
+  onSkip,
+}: {
+  now: string
+  plan: Plan
+  onScreenshot: () => void
+  onName: (name: string) => void
+  onSkip: () => void
+}) {
+  const [naming, setNaming] = useState(false)
+  const [name, setName] = useState('')
+  return (
+    <div className="screen">
+      <StatusBar now={now} />
+      <Header />
+      <main className="content details-content">
+        <div className="saved-note">
+          <span>
+            <Icon name="check" size={15} />
+          </span>
+          <p>
+            Saved for <b>{formatPlanTime(plan.when)}</b>. That’s the part that matters.
+          </p>
+        </div>
+        <div>
+          <span className="step-label">OPTIONAL</span>
+          <h1>Want Gonna to fill in the details?</h1>
+          <p className="intro">The plan works without them. Details make the reminder richer.</p>
+        </div>
+        <div className="detail-options">
+          <button className="detail-option" onClick={onScreenshot}>
+            <span className="detail-option-icon">
+              <Icon name="camera" />
+            </span>
+            <span className="detail-option-copy">
+              <b>Add a screenshot</b>
+              <small>Gonna reads the name, area, hours and cost.</small>
+            </span>
+            <Icon name="chevron" size={18} />
+          </button>
+          {naming ? (
+            <form
+              className="name-form"
+              onSubmit={(event) => {
+                event.preventDefault()
+                if (name.trim()) onName(name.trim())
+              }}
+            >
+              <label>
+                Name it in a few words
+                <input
+                  autoFocus
+                  maxLength={60}
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  placeholder="e.g. Taco spot in the Mission"
+                />
+              </label>
+              <PrimaryButton disabled={!name.trim()}>Save name</PrimaryButton>
+            </form>
+          ) : (
+            <button className="detail-option" onClick={() => setNaming(true)}>
+              <span className="detail-option-icon">
+                <Icon name="edit" />
+              </span>
+              <span className="detail-option-copy">
+                <b>Name it in a few words</b>
+                <small>So you know what it is when it comes back.</small>
+              </span>
+              <Icon name="chevron" size={18} />
+            </button>
+          )}
+        </div>
+        <button className="skip-btn" onClick={onSkip}>
+          Skip for now
+        </button>
+      </main>
+    </div>
+  )
+}
+
 function ConfirmScreen({
   onSave,
   navigate,
@@ -653,14 +1048,13 @@ function ConfirmScreen({
   analysisFailed,
   screenshotPreview,
 }: {
-  onSave: (when: string, values: EditableExtraction) => void
+  onSave: (values: EditableExtraction) => void
   navigate: (view: View) => void
   now: string
   extraction: ReelExtraction
   analysisFailed: boolean
   screenshotPreview: string
 }) {
-  const [when, setWhen] = useState('Sun 10 AM')
   const [values, setValues] = useState<EditableExtraction>(
     Object.fromEntries(
       extractionKeys.map((key) => [key, extraction[key].value]),
@@ -677,7 +1071,7 @@ function ConfirmScreen({
   return (
     <div className="screen">
       <StatusBar now={now} />
-      <Header title="Check the details" onBack={() => navigate('save')} />
+      <Header title="Check the details" onBack={() => navigate('add-screenshot')} />
       <main className="content confirm-content">
         {analysisFailed && (
           <div className="analysis-error">
@@ -685,13 +1079,19 @@ function ConfirmScreen({
           </div>
         )}
         <div className="reel-preview">
-          <Image
-            src={screenshotPreview || bakeryImage}
-            alt="Uploaded reel screenshot"
-            fill
-            sizes="350px"
-            unoptimized={screenshotPreview.startsWith('data:')}
-          />
+          {screenshotPreview ? (
+            <Image
+              src={screenshotPreview}
+              alt="Uploaded reel screenshot"
+              fill
+              sizes="350px"
+              unoptimized
+            />
+          ) : (
+            <span className="reel-preview-empty">
+              <Icon name="link" size={30} />
+            </span>
+          )}
           <div className="reel-overlay">
             <span>{values.name || 'YOUR SAVED REEL'}</span>
             <b>{values.area || 'Add the missing details below'}</b>
@@ -726,39 +1126,8 @@ function ConfirmScreen({
             )
           })}
         </section>
-        <section className="when-section">
-          <span className="step-label">MAKE IT REAL</span>
-          <h2>When do you want to go?</h2>
-          <div className="suggestions">
-            {[
-              ['Sun 10 AM', 'free until 2'],
-              ['Sat 4 PM', 'free until 7'],
-              ['Next Sun 11 AM', ''],
-            ].map(([title, reason]) => (
-              <button
-                key={title}
-                className={`suggestion-chip ${when === title ? 'selected' : ''}`}
-                onClick={() => setWhen(title)}
-              >
-                <b>{title}</b>
-                {reason && <small>{reason}</small>}
-              </button>
-            ))}
-          </div>
-          <div className="secondary-chips">
-            {['This weekend', 'Someday'].map((item) => (
-              <button
-                key={item}
-                onClick={() => setWhen(item)}
-                className={when === item ? 'active' : ''}
-              >
-                {item}
-              </button>
-            ))}
-          </div>
-        </section>
-        <PrimaryButton onClick={() => onSave(when, values)} icon="check">
-          Save the plan
+        <PrimaryButton onClick={() => onSave(values)} icon="check">
+          Save details
         </PrimaryButton>
       </main>
     </div>
@@ -768,12 +1137,16 @@ function ConfirmScreen({
 function LockScreen({
   now,
   plan,
+  commitments,
   navigate,
 }: {
   now: string
   plan: Plan
+  commitments: Commitment[]
   navigate: (view: View) => void
 }) {
+  const detailLine = planDetailLine(plan)
+  const freeUntil = planFreeUntil(plan, commitments)
   return (
     <div className="screen lock-screen">
       <div className="lock-wallpaper" />
@@ -792,9 +1165,16 @@ function LockScreen({
             </div>
             <span>now</span>
           </div>
-          <h2>{plan.title}?</h2>
+          <h2>
+            {plan.untitled
+              ? `The reel you saved ${savedDayLabel(plan.savedAt, now)}`
+              : `${plan.title}?`}
+          </h2>
           <p>
-            {plan.type} · {plan.area} · {plan.detail}
+            {detailLine ||
+              (freeUntil
+                ? `You’re free until ${freeUntil}`
+                : `Planned for ${formatPlanTime(plan.when)}`)}
           </p>
         </button>
         <div className="lock-hint">Tap the notification to open your plan</div>
@@ -812,18 +1192,21 @@ function LockScreen({
 function MomentScreen({
   plan,
   now,
+  commitments,
   onOutcome,
   onPush,
   navigate,
 }: {
   plan: Plan
   now: string
+  commitments: Commitment[]
   onOutcome: (outcome: PlanOutcome) => void
   onPush: () => void
   navigate: (view: View) => void
 }) {
   const isNow =
     Math.abs(parseLocal(plan.when).getTime() - parseLocal(now).getTime()) < 3 * 60 * 60 * 1000
+  const freeUntil = plan.detail ? null : planFreeUntil(plan, commitments)
   return (
     <div className="screen moment-screen">
       <StatusBar dark now={now} />
@@ -836,27 +1219,47 @@ function MomentScreen({
             Close
           </button>
         </div>
-        <div className="moment-image">
-          <Image src={plan.image} alt={plan.title} fill sizes="350px" unoptimized />
-          <span>Saved {formatDay(plan.savedAt)}</span>
-        </div>
+        {plan.image ? (
+          <div className="moment-image">
+            <Image src={plan.image} alt={plan.title} fill sizes="350px" unoptimized />
+            <span>Saved {formatDay(plan.savedAt)}</span>
+          </div>
+        ) : (
+          <a
+            className="moment-image no-image"
+            href={reelHref(plan)}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <Icon name="link" size={30} />
+            <b>Watch the reel again</b>
+            <span>Saved {formatDay(plan.savedAt)}</span>
+          </a>
+        )}
         <div className="moment-copy">
           <span className="moment-kicker">{isNow ? 'A GOOD TIME TO GO' : 'YOUR SAVED PLAN'}</span>
           <h1>{plan.title}</h1>
-          <p>
-            {plan.area} · {plan.type}
-          </p>
+          <p>{[plan.area, plan.type].filter(Boolean).join(' · ') || planMeta(plan)}</p>
           <div className="moment-meta">
             <span>
               <small>WHEN</small>
               <b>{formatPlanTime(plan.when)}</b>
             </span>
-            <span>
-              <small>DETAILS</small>
-              <b>{plan.detail}</b>
-            </span>
+            {plan.detail ? (
+              <span>
+                <small>DETAILS</small>
+                <b>{plan.detail}</b>
+              </span>
+            ) : (
+              freeUntil && (
+                <span>
+                  <small>FREE UNTIL</small>
+                  <b>{freeUntil}</b>
+                </span>
+              )
+            )}
           </div>
-          <a href={plan.reelUrl} target="_blank" rel="noreferrer">
+          <a href={reelHref(plan)} target="_blank" rel="noopener noreferrer">
             Open original reel <Icon name="arrow" size={17} />
           </a>
         </div>
@@ -1115,50 +1518,94 @@ function DemoClock({
   )
 }
 
-function App() {
-  const [view, setView] = useState<View>('home')
+function App({
+  initialView = 'home',
+  sharedReelUrl,
+}: {
+  initialView?: View
+  // From /save?u=, already validated by parseReelLink.
+  sharedReelUrl?: string
+}) {
+  const [view, setView] = useState<View>(
+    initialView === 'quick-save' && !sharedReelUrl ? 'save' : initialView,
+  )
+  // The reel being saved, from /save?u= or the link screen. Cleared once the plan exists.
+  const [reelUrl, setReelUrl] = useState(sharedReelUrl ?? '')
+  // The just-saved plan the details step (screenshot or name) is filling in.
+  const [detailsPlanId, setDetailsPlanId] = useState<string | null>(null)
   const [commitments, setCommitments] = useStoredState('gonna.commitments', seedCommitments)
-  const [plans, setPlans] = useStoredState('gonna.plans', seedPlans)
+  const [plans, setPlans] = useStoredState('gonna.plans', seedPlans, migratePlans)
   const [stats, setStats] = useStoredState('gonna.stats', seedStats)
   const [now, setNow] = useStoredState('gonna.now', seedNow)
   const [selectedPlanId, setSelectedPlanId] = useState(seedPlans[0].id)
   const [extraction, setExtraction] = useState<ReelExtraction>(emptyExtraction)
   const [analysisFailed, setAnalysisFailed] = useState(false)
   const [screenshotPreview, setScreenshotPreview] = useState('')
+  // Small JPEG of the analyzed screenshot, kept with the plan. '' when none could be made.
+  const [screenshotThumbnail, setScreenshotThumbnail] = useState('')
   const selectedPlan = plans.find(({ id }) => id === selectedPlanId) ?? plans[0] ?? seedPlans[0]
+  const detailsPlan = plans.find(({ id }) => id === detailsPlanId)
+
+  // Once the shared link has been used (or left), drop ?u= so a refresh can't save it twice.
+  useEffect(() => {
+    if (view !== initialView && window.location.pathname !== '/') {
+      window.history.replaceState(null, '', '/')
+    }
+  }, [initialView, view])
 
   const openPlan = (id: string) => {
     setSelectedPlanId(id)
     setView('moment')
   }
 
-  const saveReelPlan = (choice: string, values: EditableExtraction) => {
-    const dates: Record<string, string> = {
-      'Sun 10 AM': '2026-11-15T10:00',
-      'Sat 4 PM': '2026-11-21T16:00',
-      'Next Sun 11 AM': '2026-11-22T11:00',
-      'This weekend': '2026-11-21T10:00',
-      Someday: '2026-12-01T10:00',
-    }
+  const updatePlan = (id: string, changes: Partial<Plan>) =>
+    setPlans(plans.map((plan) => (plan.id === id ? { ...plan, ...changes } : plan)))
+
+  // Decision first: the plan exists as soon as a time is picked. Details are optional.
+  const saveReel = (choice: string) => {
+    if (!reelUrl) return
+    const { when, freeUntil } = findWhenChoice(choice)
     const plan: Plan = {
       id: `reel-${Date.now()}`,
-      title: values.name.trim() || 'Saved reel',
-      type: values.type.trim() || 'Place',
-      area: values.area.trim() || 'Area not added',
-      detail:
-        [values.hours.trim(), values.cost.trim(), values.dates.trim()]
-          .filter(Boolean)
-          .join(' · ') || 'Details not added',
-      when: dates[choice] ?? '2026-11-15T10:00',
+      title: savedPlaceholderTitle,
+      untitled: true,
+      type: '',
+      area: '',
+      detail: '',
+      when,
+      freeUntil,
       pushCount: 0,
       outcome: 'planned',
-      image: bakeryImage,
-      reelUrl: 'https://www.instagram.com/',
+      image: '',
+      reelUrl,
       savedAt: now,
     }
     setPlans([...plans, plan])
     setSelectedPlanId(plan.id)
+    setDetailsPlanId(plan.id)
+    setReelUrl('')
+    setView('details')
+  }
+
+  const finishDetails = (changes?: Partial<Plan>) => {
+    if (detailsPlan && changes) updatePlan(detailsPlan.id, changes)
+    setDetailsPlanId(null)
     setView('lock')
+  }
+
+  const saveDetails = (values: EditableExtraction) => {
+    if (!detailsPlan) return
+    const name = values.name.trim()
+    finishDetails({
+      title: name || detailsPlan.title,
+      untitled: name ? false : detailsPlan.untitled,
+      type: values.type.trim(),
+      area: values.area.trim(),
+      detail: [values.hours.trim(), values.cost.trim(), values.dates.trim()]
+        .filter(Boolean)
+        .join(' · '),
+      image: screenshotThumbnail || detailsPlan.image,
+    })
   }
 
   const resolvePlan = (outcome: PlanOutcome) => {
@@ -1195,6 +1642,8 @@ function App() {
     setStats(seedStats)
     setNow(seedNow)
     setSelectedPlanId(seedPlans[0].id)
+    setDetailsPlanId(null)
+    setReelUrl('')
     setView('home')
   }
 
@@ -1212,49 +1661,85 @@ function App() {
       case 'save':
         return (
           <SaveScreen
+            now={now}
+            initialLink={reelUrl}
+            onContinue={(link) => {
+              setReelUrl(link)
+              setView('quick-save')
+            }}
+            onBack={() => {
+              setReelUrl('')
+              setView('home')
+            }}
+          />
+        )
+      case 'quick-save':
+        if (!reelUrl) break
+        return (
+          <QuickSaveScreen
+            now={now}
+            reelUrl={reelUrl}
+            onSave={saveReel}
+            onBack={() => setView('save')}
+          />
+        )
+      case 'details':
+        if (!detailsPlan) break
+        return (
+          <DetailsScreen
+            now={now}
+            plan={detailsPlan}
+            onScreenshot={() => setView('add-screenshot')}
+            onName={(name) => finishDetails({ title: name, untitled: false })}
+            onSkip={() => finishDetails()}
+          />
+        )
+      case 'add-screenshot':
+        if (!detailsPlan) break
+        return (
+          <ScreenshotScreen
             navigate={setView}
             now={now}
-            onAnalyzed={(result, failed, preview) => {
+            plan={detailsPlan}
+            onAnalyzed={(result, failed, preview, thumbnail) => {
               setExtraction(result)
               setAnalysisFailed(failed)
               setScreenshotPreview(preview)
+              setScreenshotThumbnail(thumbnail)
             }}
           />
         )
       case 'confirm':
+        if (!detailsPlan) break
         return (
           <ConfirmScreen
             navigate={setView}
             now={now}
-            onSave={saveReelPlan}
+            onSave={saveDetails}
             extraction={extraction}
             analysisFailed={analysisFailed}
             screenshotPreview={screenshotPreview}
           />
         )
       case 'lock':
-        return <LockScreen navigate={setView} now={now} plan={selectedPlan} />
+        return (
+          <LockScreen navigate={setView} now={now} plan={selectedPlan} commitments={commitments} />
+        )
       case 'moment':
         return (
           <MomentScreen
             plan={selectedPlan}
             now={now}
+            commitments={commitments}
             navigate={setView}
             onOutcome={resolvePlan}
             onPush={pushPlan}
           />
         )
-      default:
-        return (
-          <HomeScreen
-            now={now}
-            plans={plans}
-            stats={stats}
-            openPlan={openPlan}
-            navigate={setView}
-          />
-        )
     }
+    return (
+      <HomeScreen now={now} plans={plans} stats={stats} openPlan={openPlan} navigate={setView} />
+    )
   }
 
   return (

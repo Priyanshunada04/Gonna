@@ -1,0 +1,37 @@
+const maxReelLinkLength = 2048
+
+// Normalises a shared reel link from `/save?u=...`. Accepts only http(s) URLs (a bare
+// "instagram.com/reel/..." gets https://), so the link is always safe to use as an href.
+// Returns null for anything else.
+export function parseReelLink(raw: string | string[] | undefined): string | null {
+  let value = (Array.isArray(raw) ? raw[0] : raw)?.trim()
+  if (!value || value.length > maxReelLinkLength) return null
+  // Tolerate a link that was percent-encoded twice.
+  if (/^https?%3A/i.test(value)) {
+    try {
+      value = decodeURIComponent(value)
+    } catch {
+      return null
+    }
+  }
+  try {
+    const url = new URL(/^[a-z][a-z\d+.-]*:/i.test(value) ? value : `https://${value}`)
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null
+    if (!url.hostname.includes('.')) return null
+    return url.href
+  } catch {
+    return null
+  }
+}
+
+// "instagram.com/reel/C8x..." style label for a reel link.
+export function describeReelLink(href: string): { host: string; label: string } {
+  try {
+    const url = new URL(href)
+    const host = url.hostname.replace(/^www\./, '')
+    const path = url.pathname === '/' ? '' : url.pathname.replace(/\/$/, '')
+    return { host, label: `${host}${path}` }
+  } catch {
+    return { host: 'the reel', label: href }
+  }
+}

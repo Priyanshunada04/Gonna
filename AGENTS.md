@@ -10,7 +10,19 @@ and Supabase have been removed. There is no database: app state lives in the bro
   demo data, navigation, screenshot upload + browser-side resize).
 - `src/app/(frontend)/styles.css` – all styles (hand-written classes + `@import 'tailwindcss'`).
 - `src/app/(frontend)/layout.tsx`, `page.tsx`, `not-found.tsx` – root layout and routes.
+- `src/app/(frontend)/save/page.tsx` – `/save?u=<encoded reel link>`: opens the app on
+  "When do you want to go?" for that link (falls back to the "Save a reel" link screen).
+- `src/lib/reel-link.ts` – `parseReelLink` (http(s)-only link check shared by `/save?u=` and
+  the in-app link field) and `describeReelLink`.
 - `src/app/api/analyze-reel/route.ts` – `POST /api/analyze-reel`, the only server code.
+
+## Save flow
+
+Link first, details second. Both ways in (`/save?u=` and Home → "Save a reel", which asks
+only for the link) share one flow: pick a time → the plan is saved right away as
+"Saved reel" → an optional step offers a screenshot (analyze → confirm) or a short name.
+Plans can have empty `type`/`area`/`detail`/`image`; every screen must render without them.
+A screenshot's ~400px JPEG thumbnail (≤ 60 KB data URL) is stored as the plan's `image`.
 - `src/lib/make-site-settings.ts`, `src/lib/make-custom-code.tsx` – read
   `.figma/make/site.json` for title/meta/custom scripts (currently empty).
 - `.figma/` – Figma Make tooling, kept for re-import. Vercel ignores it; don't delete it
