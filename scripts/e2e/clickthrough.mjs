@@ -34,6 +34,12 @@ const snap = (page, name) =>
   page.screenshot({ path: path.join(outDir, `${String(++shot).padStart(2, '0')}-${name}.png`) })
 const text = (page, selector) => page.locator(selector).first().innerText()
 const hasNotification = async (page) => (await page.locator('.notification').count()) > 0
+// On Home: the greeting and "Coming up" list, and neither the moment card nor the lock screen.
+const onHome = async (page) =>
+  (await page.locator('.home-title h1').count()) === 1 &&
+  (await page.locator('.coming-up').count()) === 1 &&
+  (await page.locator('.moment-screen').count()) === 0 &&
+  (await page.locator('.lock-screen').count()) === 0
 // Sets the demo clock through its sheet, like a person would.
 async function setClock(page, value) {
   await page.locator('.demo-clock').click()
@@ -165,7 +171,7 @@ async function newPage({ clipboard = true } = {}) {
   await snap(page, 'confirm-details')
   await page.getByRole('button', { name: 'Save details' }).click()
 
-  check('details saved → Home, no notification', !(await hasNotification(page)))
+  check('"Save details" returns to Home (not the moment card)', await onHome(page))
   check(
     'home row meta from details',
     (await page
@@ -279,7 +285,7 @@ async function newPage({ clipboard = true } = {}) {
     new URL(page.url()).pathname === '/' && !page.url().includes('u='),
   )
   await page.getByRole('button', { name: 'Skip for now' }).click()
-  check('skip → Home, no notification', !(await hasNotification(page)))
+  check('"Skip for now" returns to Home (not the moment card)', await onHome(page))
   await setClock(page, '2026-11-15T09:45')
   check(
     'notification title (no details)',
@@ -318,10 +324,23 @@ async function newPage({ clipboard = true } = {}) {
   await page.getByRole('button', { name: 'Continue' }).click()
   await page.getByRole('button', { name: 'Save the plan' }).click()
   await page.getByRole('button', { name: /Name it in a few words/ }).click()
+  const nameField = await page.locator('.name-form input').evaluate((input) => ({
+    autocomplete: input.getAttribute('autocomplete'),
+    autocorrect: input.getAttribute('autocorrect'),
+    name: input.name,
+    id: input.id,
+  }))
+  check(
+    'name field opts out of contact autofill',
+    nameField.autocomplete === 'off' &&
+      nameField.autocorrect === 'off' &&
+      !/name/i.test(`${nameField.name} ${nameField.id}`),
+    JSON.stringify(nameField),
+  )
   await page.fill('.name-form input', 'Taco spot in the Mission')
   await snap(page, 'name-it')
   await page.getByRole('button', { name: 'Save name' }).click()
-  check('name saved → Home, no notification', !(await hasNotification(page)))
+  check('"Save name" returns to Home (not the moment card)', await onHome(page))
   check(
     'home lists the named plan',
     (await page.locator('.plan-row', { hasText: 'Taco spot in the Mission' }).count()) === 1,

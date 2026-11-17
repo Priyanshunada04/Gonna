@@ -1054,8 +1054,16 @@ function DetailsScreen({
             >
               <label>
                 Name it in a few words
+                {/* A plan label, not a person's name: keep iOS from offering contacts. */}
                 <input
                   autoFocus
+                  type="text"
+                  id="plan-label"
+                  name="plan-label"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="sentences"
+                  enterKeyHint="done"
                   maxLength={60}
                   value={name}
                   onChange={(event) => setName(event.target.value)}
