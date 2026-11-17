@@ -2,6 +2,22 @@
 
 import Image from 'next/image'
 import { useEffect, useState, type ChangeEvent, type ReactNode } from 'react'
+import {
+  addMinutes,
+  datePart,
+  findTimeClash,
+  formatPlanDateTime,
+  formatShortTime,
+  minutesOf,
+  nextWeekTime,
+  parseOpenHours,
+  planMinutes,
+  suggestThisWeekend,
+  suggestTimes,
+  weekdayOf,
+  type Suggestion,
+  type TimeClash,
+} from '@/lib/free-time'
 import { describeReelLink, parseReelLink } from '@/lib/reel-link'
 
 const bakeryImage =
@@ -28,14 +44,17 @@ type Plan = {
   type: string
   area: string
   detail: string
-  when: string
+  // "YYYY-MM-DDTHH:MM", or null for Someday: no date, no check-in, no notification.
+  when: string | null
   pushCount: number
   outcome: PlanOutcome
   image: string
   reelUrl: string
   savedAt: string
-  // Time of day ("HH:MM") you're free until, from the slot picked when saving.
+  // Time of day ("HH:MM") you're free until, from the free window the plan was saved into.
   freeUntil?: string
+  // Opening hours as read from the screenshot ("8 AM–5 PM"), for fitting times.
+  hours?: string
 }
 
 type Stats = { resolved: number; went: number; released: number }
@@ -47,6 +66,7 @@ export type View =
   | 'details'
   | 'add-screenshot'
   | 'confirm'
+  | 'reschedule'
   | 'lock'
   | 'moment'
   | 'checkin'
@@ -252,46 +272,32 @@ const formatDay = (value: string | Date) =>
   new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric' }).format(
     typeof value === 'string' ? parseLocal(value) : value,
   )
-const formatPlanTime = (value: string) =>
-  new Intl.DateTimeFormat('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: undefined,
-  }).format(parseLocal(value))
+// "Sat, Nov 21, 4 PM" / "Tue, Nov 17, 11:30 AM"
+const formatPlanTime = formatPlanDateTime
 
-type WhenChoice = { label: string; reason?: string; when: string; freeUntil?: string }
-const whenSuggestions: WhenChoice[] = [
-  { label: 'Sun 10 AM', reason: 'free until 2', when: '2026-11-15T10:00', freeUntil: '14:00' },
-  { label: 'Sat 4 PM', reason: 'free until 7', when: '2026-11-21T16:00', freeUntil: '19:00' },
-  { label: 'Next Sun 11 AM', when: '2026-11-22T11:00' },
-]
-const whenFallbacks: WhenChoice[] = [
-  { label: 'This weekend', when: '2026-11-21T10:00' },
-  { label: 'Someday', when: '2026-12-01T10:00' },
-]
-const defaultWhen = whenSuggestions[0]
-const findWhenChoice = (label: string) =>
-  [...whenSuggestions, ...whenFallbacks].find((choice) => choice.label === label) ?? defaultWhen
+// What the "When?" screen saves: a time from the free-time engine, or none (Someday).
+type WhenChoice = { when: string | null; freeUntil?: string }
 
 const savedPlaceholderTitle = 'Saved reel'
 const planMeta = (plan: Plan) =>
   [plan.type, plan.area].filter(Boolean).join(' · ') ||
   `Reel from ${describeReelLink(plan.reelUrl).host}`
 const reelHref = (plan: Plan) => parseReelLink(plan.reelUrl) ?? undefined
+const otherPlans = (plans: Plan[], id: string) => plans.filter((plan) => plan.id !== id)
 
-// "2:00 PM" you're free until on the plan's day: the slot picked when saving, otherwise the
-// next commitment that day. Null when nothing is known.
+// "2 PM" you're free until on the plan's day: the end of the free window it was saved
+// into, otherwise the next commitment that day. Null when unknown or there's no time.
 function planFreeUntil(plan: Plan, commitments: Commitment[]) {
+  if (!plan.when) return null
   const time = plan.when.slice(11, 16)
+  const weekday = weekdayOf(datePart(plan.when))
   const next =
     plan.freeUntil ??
     commitments
-      .filter((item) => item.days.includes(parseLocal(plan.when).getDay()) && item.start > time)
+      .filter((item) => item.days.includes(weekday) && item.start > time)
       .map((item) => item.start)
       .sort()[0]
-  return next && next > time ? formatTime(`${plan.when.slice(0, 10)}T${next}`) : null
+  return next && next > time ? formatShortTime(next) : null
 }
 
 // "today", "yesterday", "Sunday" or "on Nov 2", relative to the demo clock.
@@ -306,54 +312,51 @@ function savedDayLabel(savedAt: string, now: string) {
   return `on ${new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(date)}`
 }
 
-const minuteMs = 60 * 1000
-const weekMs = 7 * 24 * 60 * minuteMs
-// Gonna checks in (the lock-screen notification) this long before a plan.
-const checkInLeadMs = 30 * minuteMs
-
-// Date → the "YYYY-MM-DDTHH:MM" local format plans and the demo clock use.
-const toLocalValue = (date: Date) => {
-  const pad = (value: number) => String(value).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
-    date.getHours(),
-  )}:${pad(date.getMinutes())}`
-}
+// Gonna checks in (the lock-screen notification) this many minutes before a plan.
+const checkInLeadMinutes = 30
 
 // "3:30 PM": when Gonna will check in for a plan, or null if that moment has passed.
 function checkInTime(when: string, now: string) {
-  const checkIn = new Date(parseLocal(when).getTime() - checkInLeadMs)
-  return checkIn >= parseLocal(now) ? formatTime(checkIn) : null
+  const checkIn = addMinutes(when, -checkInLeadMinutes)
+  return checkIn >= now ? formatShortTime(checkIn.slice(11, 16)) : null
 }
 
-// "Saved for Sat, Nov 21, 4 PM. I'll check in at 3:30 PM." (check-in left out once it's passed)
-function PlanConfirmation({ lead, when, now }: { lead: string; when: string; now: string }) {
-  const checkIn = checkInTime(when, now)
+// "Saved for Sat, Nov 21, 4 PM. I'll check in at 3:30 PM." (check-in left out once it's
+// passed). A Someday plan has no time and no check-in.
+function PlanConfirmation({ lead, when, now }: { lead: string; when: string | null; now: string }) {
+  const checkIn = when && checkInTime(when, now)
   return (
     <div className="saved-note" role="status">
       <span>
         <Icon name="check" size={15} />
       </span>
-      <p>
-        {lead} <b>{formatPlanTime(when)}</b>.{checkIn && ` I’ll check in at ${checkIn}.`}
-      </p>
+      {when ? (
+        <p>
+          {lead} <b>{formatPlanTime(when)}</b>.{checkIn && ` I’ll check in at ${checkIn}.`}
+        </p>
+      ) : (
+        <p>
+          {lead} <b>someday</b>. No date, so no check-ins.
+        </p>
+      )}
     </div>
   )
 }
 
 // The planned plan whose check-in window (the 30 minutes before it) contains `now`.
 function findDuePlan(plans: Plan[], now: string) {
-  const current = parseLocal(now).getTime()
+  const windowEnd = addMinutes(now, checkInLeadMinutes)
   return plans
-    .filter((plan) => {
-      const until = parseLocal(plan.when).getTime() - current
-      return plan.outcome === 'planned' && until >= 0 && until <= checkInLeadMs
-    })
+    .filter(
+      (plan): plan is Plan & { when: string } =>
+        plan.outcome === 'planned' && !!plan.when && plan.when >= now && plan.when <= windowEnd,
+    )
     .sort((a, b) => a.when.localeCompare(b.when))[0]
 }
 
 const partOfDay = (when: string) => {
-  const hour = parseLocal(when).getHours()
-  return hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'
+  const minutes = minutesOf(when.slice(11, 16))
+  return minutes < 12 * 60 ? 'morning' : minutes < 17 * 60 ? 'afternoon' : 'evening'
 }
 
 type IconName =
@@ -654,7 +657,7 @@ function PlanRow({
   title: string
   meta: string
   image: string
-  time: string
+  time?: string // left out for Someday plans
   onClick: () => void
 }) {
   return (
@@ -669,7 +672,7 @@ function PlanRow({
       <span className="plan-copy">
         <b>{title}</b>
         <small>{meta}</small>
-        <em>{time}</em>
+        {time && <em>{time}</em>}
       </span>
       <Icon name="chevron" size={18} />
     </button>
@@ -692,9 +695,12 @@ function HomeScreen({
   // Set right after "Next week", so the new date isn't a silent change.
   movedPlan?: Plan
 }) {
-  const activePlans = plans
-    .filter((plan) => plan.outcome === 'planned')
+  const planned = plans.filter((plan) => plan.outcome === 'planned')
+  const activePlans = planned
+    .filter((plan): plan is Plan & { when: string } => !!plan.when)
     .sort((a, b) => a.when.localeCompare(b.when))
+  // No date: no check-in, no notification. They wait here until given a time.
+  const somedayPlans = planned.filter((plan) => !plan.when)
   const hour = parseLocal(now).getHours()
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
   return (
@@ -730,6 +736,23 @@ function HomeScreen({
             <p className="empty-note">Nothing waiting. Save something worth doing.</p>
           )}
         </section>
+        {somedayPlans.length > 0 && (
+          <section className="coming-up someday">
+            <div className="section-heading">
+              <h2>Someday</h2>
+              <span>No date yet</span>
+            </div>
+            {somedayPlans.map((plan) => (
+              <PlanRow
+                key={plan.id}
+                image={plan.image}
+                title={plan.title}
+                meta={planMeta(plan)}
+                onClick={() => openPlan(plan.id)}
+              />
+            ))}
+          </section>
+        )}
         <div className="stat-line">
           <b>This month:</b> {stats.resolved} resolved <span>·</span> {stats.went} went
         </div>
@@ -929,32 +952,65 @@ function ScreenshotScreen({
   )
 }
 
-function WhenPicker({ when, setWhen }: { when: string; setWhen: (value: string) => void }) {
+type WhenKey = number | 'weekend' | 'someday'
+
+// The three best free times (from the free-time engine), plus "This weekend" and "Someday".
+// The line underneath spells out what the selected choice means.
+function WhenPicker({
+  suggestions,
+  weekend,
+  selected,
+  onSelect,
+}: {
+  suggestions: Suggestion[]
+  weekend: Suggestion | null
+  selected: WhenKey
+  onSelect: (key: WhenKey) => void
+}) {
+  const chosen =
+    selected === 'weekend' ? weekend : typeof selected === 'number' ? suggestions[selected] : null
   return (
     <>
-      <div className="suggestions">
-        {whenSuggestions.map(({ label, reason }) => (
-          <button
-            key={label}
-            className={`suggestion-chip ${when === label ? 'selected' : ''}`}
-            onClick={() => setWhen(label)}
-          >
-            <b>{label}</b>
-            {reason && <small>{reason}</small>}
-          </button>
-        ))}
-      </div>
+      {suggestions.length > 0 ? (
+        <div className="suggestions">
+          {suggestions.map((suggestion, index) => (
+            <button
+              key={suggestion.when}
+              className={`suggestion-chip ${selected === index ? 'selected' : ''}`}
+              aria-pressed={selected === index}
+              onClick={() => onSelect(index)}
+            >
+              <b>{suggestion.label}</b>
+              <small>{suggestion.reason}</small>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="empty-note">No 90-minute gaps in the next 2 weeks.</p>
+      )}
       <div className="secondary-chips">
-        {whenFallbacks.map(({ label }) => (
+        {weekend && (
           <button
-            key={label}
-            onClick={() => setWhen(label)}
-            className={when === label ? 'active' : ''}
+            className={selected === 'weekend' ? 'active' : ''}
+            aria-pressed={selected === 'weekend'}
+            onClick={() => onSelect('weekend')}
           >
-            {label}
+            This weekend
           </button>
-        ))}
+        )}
+        <button
+          className={selected === 'someday' ? 'active' : ''}
+          aria-pressed={selected === 'someday'}
+          onClick={() => onSelect('someday')}
+        >
+          Someday
+        </button>
       </div>
+      <p className="when-hint" aria-live="polite">
+        {chosen
+          ? `${formatPlanTime(chosen.when)} · ${chosen.reason}`
+          : 'No date, so no check-ins. It waits under Someday on Home.'}
+      </p>
     </>
   )
 }
@@ -978,15 +1034,26 @@ function ReelLinkCard({ href }: { href: string }) {
 function QuickSaveScreen({
   now,
   reelUrl,
+  suggestions,
+  weekend,
   onSave,
   onBack,
 }: {
   now: string
   reelUrl: string
-  onSave: (when: string) => void
+  suggestions: Suggestion[]
+  weekend: Suggestion | null
+  onSave: (choice: WhenChoice) => void
   onBack: () => void
 }) {
-  const [when, setWhen] = useState(defaultWhen.label)
+  const [selected, setSelected] = useState<WhenKey>(
+    suggestions.length ? 0 : weekend ? 'weekend' : 'someday',
+  )
+  const save = () => {
+    const chosen =
+      selected === 'weekend' ? weekend : typeof selected === 'number' ? suggestions[selected] : null
+    onSave(chosen ? { when: chosen.when, freeUntil: chosen.freeUntil } : { when: null })
+  }
   return (
     <div className="screen">
       <StatusBar now={now} />
@@ -997,9 +1064,14 @@ function QuickSaveScreen({
           <span className="step-label">MAKE IT REAL</span>
           <h1>When do you want to go?</h1>
           <p className="intro">Pick a time now. Details can come later, or not at all.</p>
-          <WhenPicker when={when} setWhen={setWhen} />
+          <WhenPicker
+            suggestions={suggestions}
+            weekend={weekend}
+            selected={selected}
+            onSelect={setSelected}
+          />
         </section>
-        <PrimaryButton onClick={() => onSave(when)} icon="check">
+        <PrimaryButton onClick={save} icon="check">
           Save the plan
         </PrimaryButton>
       </main>
@@ -1088,6 +1160,63 @@ function DetailsScreen({
         <button className="skip-btn" onClick={onSkip}>
           Skip for now
         </button>
+      </main>
+    </div>
+  )
+}
+
+// "[Name] closes at 12 PM." (or opens at / is best in the morning / needs about 4 hours)
+function clashHeadline(name: string, clash: TimeClash, type?: string) {
+  switch (clash.kind) {
+    case 'closes':
+      return `${name} closes at ${formatShortTime(clash.at)}.`
+    case 'opens':
+      return `${name} opens at ${formatShortTime(clash.at)}.`
+    case 'type':
+      return `${name} is best ${clash.phrase}.`
+    case 'busy':
+      return `${name} needs about ${planMinutes(type) / 60} hours, and that runs into your week.`
+  }
+}
+
+// Shown after details are added, only when the chosen time clashes with them.
+function RescheduleScreen({
+  now,
+  plan,
+  clash,
+  suggestion,
+  onMove,
+  onKeep,
+}: {
+  now: string
+  plan: Plan
+  clash: TimeClash
+  suggestion: Suggestion
+  onMove: () => void
+  onKeep: () => void
+}) {
+  return (
+    <div className="screen">
+      <StatusBar now={now} />
+      <Header />
+      <main className="content details-content reschedule-content">
+        <div>
+          <span className="step-label">ONE THING</span>
+          <h1>{clashHeadline(plan.title, clash, plan.type)}</h1>
+          <h2 className="reschedule-question">Move to {suggestion.label}?</h2>
+          <p className="intro">
+            {formatPlanTime(suggestion.when)} · {suggestion.reason}. You picked{' '}
+            {plan.when ? formatPlanTime(plan.when) : 'no time'}.
+          </p>
+        </div>
+        <div className="choice-stack">
+          <PrimaryButton onClick={onMove} icon="check">
+            Move
+          </PrimaryButton>
+          <button className="outline-btn" onClick={onKeep}>
+            Keep my time
+          </button>
+        </div>
       </main>
     </div>
   )
@@ -1230,7 +1359,8 @@ function LockScreen({
             <span>now</span>
           </div>
           <h2>
-            {plan.title} this {partOfDay(plan.when)}?
+            {plan.title}
+            {plan.when && ` this ${partOfDay(plan.when)}`}?
           </h2>
           <p>{body}</p>
         </button>
@@ -1262,6 +1392,7 @@ function MomentScreen({
   navigate: (view: View) => void
 }) {
   const isNow =
+    !!plan.when &&
     Math.abs(parseLocal(plan.when).getTime() - parseLocal(now).getTime()) < 3 * 60 * 60 * 1000
   const freeUntil = plan.detail ? null : planFreeUntil(plan, commitments)
   return (
@@ -1300,7 +1431,7 @@ function MomentScreen({
           <div className="moment-meta">
             <span>
               <small>WHEN</small>
-              <b>{formatPlanTime(plan.when)}</b>
+              <b>{plan.when ? formatPlanTime(plan.when) : 'Someday'}</b>
             </span>
             {plan.detail ? (
               <span>
@@ -1590,8 +1721,14 @@ function App({
   const [reelUrl, setReelUrl] = useState(sharedReelUrl ?? '')
   // The just-saved plan the details step (screenshot or name) is filling in.
   const [detailsPlanId, setDetailsPlanId] = useState<string | null>(null)
-  // The plan "Next week" just moved; Home says so until you leave it.
+  // The plan "Next week" (or "Move") just moved; Home says so until you leave it.
   const [movedPlanId, setMovedPlanId] = useState<string | null>(null)
+  // After details: the chosen time clashes with them, and a better time to offer.
+  const [reschedule, setReschedule] = useState<{
+    planId: string
+    clash: TimeClash
+    suggestion: Suggestion
+  } | null>(null)
   const [commitments, setCommitments] = useStoredState('gonna.commitments', seedCommitments)
   const [plans, setPlans] = useStoredState('gonna.plans', seedPlans, migratePlans)
   const [stats, setStats] = useStoredState('gonna.stats', seedStats)
@@ -1625,9 +1762,8 @@ function App({
     setPlans(plans.map((plan) => (plan.id === id ? { ...plan, ...changes } : plan)))
 
   // Decision first: the plan exists as soon as a time is picked. Details are optional.
-  const saveReel = (choice: string) => {
+  const saveReel = ({ when, freeUntil }: WhenChoice) => {
     if (!reelUrl) return
-    const { when, freeUntil } = findWhenChoice(choice)
     const plan: Plan = {
       id: `reel-${Date.now()}`,
       title: savedPlaceholderTitle,
@@ -1659,15 +1795,43 @@ function App({
 
   const saveDetails = (values: EditableExtraction) => {
     if (!detailsPlan) return
-    finishDetails({
+    const details: Partial<Plan> = {
       title: values.name.trim() || detailsPlan.title,
       type: values.type.trim(),
       area: values.area.trim(),
+      hours: values.hours.trim(),
       detail: [values.hours.trim(), values.cost.trim(), values.dates.trim()]
         .filter(Boolean)
         .join(' · '),
       image: screenshotThumbnail || detailsPlan.image,
+    }
+    const plan = { ...detailsPlan, ...details }
+    // Only if the chosen time clashes with what the details say: offer the best fitting time.
+    const others = otherPlans(plans, plan.id)
+    const hours = parseOpenHours(plan.hours)
+    const clash = findTimeClash({ ...plan, hours, commitments, plans: others })
+    const better =
+      clash &&
+      suggestTimes({ now, commitments, plans: others, type: plan.type, hours, count: 1 })[0]
+    if (clash && better) {
+      updatePlan(plan.id, details)
+      setDetailsPlanId(null)
+      setReschedule({ planId: plan.id, clash, suggestion: better })
+      setView('reschedule')
+      return
+    }
+    finishDetails(details)
+  }
+
+  const moveToSuggestion = () => {
+    if (!reschedule) return
+    updatePlan(reschedule.planId, {
+      when: reschedule.suggestion.when,
+      freeUntil: reschedule.suggestion.freeUntil,
     })
+    setMovedPlanId(reschedule.planId)
+    setReschedule(null)
+    setView('home')
   }
 
   const resolvePlan = (outcome: PlanOutcome) => {
@@ -1680,14 +1844,29 @@ function App({
     setView('home')
   }
 
-  // "Next week": same weekday and time, at least a week after the plan or after now,
-  // whichever is later (so a plan that already passed doesn't land in the past again).
+  // "Next week": the first free window that fits the plan, at least 7 days after its time or
+  // now, whichever is later (so a plan that already passed doesn't land in the past again).
   const pushPlan = () => {
-    const later = parseLocal(selectedPlan.when)
-    const earliest = Math.max(later.getTime(), parseLocal(now).getTime()) + weekMs
-    while (later.getTime() < earliest) later.setDate(later.getDate() + 7)
+    const week = 7 * 24 * 60
+    const next = nextWeekTime({
+      now,
+      commitments,
+      plans: otherPlans(plans, selectedPlan.id),
+      when: selectedPlan.when,
+      type: selectedPlan.type,
+      hours: parseOpenHours(selectedPlan.hours),
+    })
+    let when = next?.when
+    if (!when) {
+      // Nothing fits in the two weeks after that: same time, a week (or more) later.
+      const base = selectedPlan.when && selectedPlan.when > now ? selectedPlan.when : now
+      const earliest = addMinutes(base, week)
+      when = selectedPlan.when ?? earliest
+      while (when < earliest) when = addMinutes(when, week)
+    }
     updatePlan(selectedPlan.id, {
-      when: toLocalValue(later),
+      when,
+      freeUntil: next?.freeUntil,
       pushCount: selectedPlan.pushCount + 1,
     })
     setMovedPlanId(selectedPlan.id)
@@ -1714,6 +1893,7 @@ function App({
     setSelectedPlanId(seedPlans[0].id)
     setDetailsPlanId(null)
     setMovedPlanId(null)
+    setReschedule(null)
     setReelUrl('')
     setView('home')
   }
@@ -1750,10 +1930,29 @@ function App({
           <QuickSaveScreen
             now={now}
             reelUrl={reelUrl}
+            suggestions={suggestTimes({ now, commitments, plans })}
+            weekend={suggestThisWeekend({ now, commitments, plans })}
             onSave={saveReel}
             onBack={() => setView('save')}
           />
         )
+      case 'reschedule': {
+        const plan = reschedule && plans.find(({ id }) => id === reschedule.planId)
+        if (!reschedule || !plan) break
+        return (
+          <RescheduleScreen
+            now={now}
+            plan={plan}
+            clash={reschedule.clash}
+            suggestion={reschedule.suggestion}
+            onMove={moveToSuggestion}
+            onKeep={() => {
+              setReschedule(null)
+              setView('home')
+            }}
+          />
+        )
+      }
       case 'details':
         if (!detailsPlan) break
         return (

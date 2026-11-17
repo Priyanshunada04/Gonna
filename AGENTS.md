@@ -14,7 +14,12 @@ and Supabase have been removed. There is no database: app state lives in the bro
   "When do you want to go?" for that link (falls back to the "Save a reel" link screen).
 - `src/lib/reel-link.ts` – `parseReelLink` (http(s)-only link check shared by `/save?u=` and
   the in-app link field) and `describeReelLink`.
+- `src/lib/free-time.ts` – the free-time engine (see Free time below).
 - `src/app/api/analyze-reel/route.ts` – `POST /api/analyze-reel`, the only server code.
+- `src/lib/make-site-settings.ts`, `src/lib/make-custom-code.tsx` – read
+  `.figma/make/site.json` for title/meta/custom scripts (currently empty).
+- `.figma/` – Figma Make tooling, kept for re-import. Vercel ignores it; don't delete it
+  (the layout imports `.figma/make/site.json`).
 
 ## Save flow
 
@@ -24,14 +29,28 @@ only for the link) share one flow: pick a time → the plan is saved right away 
 The step right after saving confirms "Saved for [day, time]. I'll check in at [30 min
 before]."; finishing it returns to Home. The lock-screen notification appears only when the
 demo clock is set inside a plan's 30-minute check-in window; its copy uses only known parts.
-"Next week" moves a plan to at least a week after the later of its date and now, and Home
-says where it moved.
 Plans can have empty `type`/`area`/`detail`/`image`; every screen must render without them.
 A screenshot's ~400px JPEG thumbnail (≤ 60 KB data URL) is stored as the plan's `image`.
-- `src/lib/make-site-settings.ts`, `src/lib/make-custom-code.tsx` – read
-  `.figma/make/site.json` for title/meta/custom scripts (currently empty).
-- `.figma/` – Figma Make tooling, kept for re-import. Vercel ignores it; don't delete it
-  (the layout imports `.figma/make/site.json`).
+
+## Free time
+
+`src/lib/free-time.ts` is a pure engine (no React or DOM; unit-tested in `free-time.test.ts`).
+From My week's commitments, the other planned plans and the demo clock it finds free windows
+of 90+ minutes between 8 AM and 10 PM over the next 14 days. Plans block 90 minutes (trips 4
+hours); resolved and Someday plans block nothing. Calendar maths uses UTC dates and minutes
+past midnight, so it's timezone- and DST-proof. Times always show AM/PM ("free until 10 PM").
+
+- "When do you want to go?" shows the 3 best windows (one per day, soonest, starting at
+  least 60 minutes from now) plus "This weekend" and "Someday". The window's end is saved as
+  the plan's `freeUntil`.
+- Someday means no time: `when: null`, no check-in, no notification, listed under Someday
+  on Home.
+- After details are added, if the chosen time clashes with the opening hours or the type's
+  usual times (bakery/café mornings, restaurant lunch or dinner, museum/outdoors daytime,
+  event evenings), a screen offers "[Name] closes at [time]. Move to [best window]?" with
+  Move / Keep my time. No prompt when the time fits.
+- "Next week" moves a plan to the first fitting window at least 7 days after the later of its
+  time and now (same time a week on if nothing fits), and Home says where it moved.
 
 ## Reel analysis
 
@@ -63,6 +82,7 @@ Use pnpm (`npx pnpm@10` if it isn't installed).
 - `pnpm install`
 - `pnpm dev` – http://localhost:3000
 - `pnpm build` – type-checks and builds; run before committing.
+- `pnpm test` – unit tests (`node --test`, Node runs the TypeScript directly).
 - `pnpm test:e2e` – with `pnpm dev` running, clicks through both ways into saving a reel
   (`scripts/e2e/clickthrough.mjs`) in the installed Google Chrome via `playwright-core`.
   `/api/analyze-reel` is mocked. Screenshots go to `test-results/e2e/` (git-ignored).

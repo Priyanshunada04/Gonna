@@ -7,6 +7,9 @@
 // Env: E2E_BASE_URL (default http://localhost:3000), CHROME_PATH (default: the installed
 // Google Chrome), E2E_SCREENSHOTS (default test-results/e2e).
 // /api/analyze-reel is mocked, so no screenshot is sent to Anthropic.
+//
+// Times come from the free-time engine and the seed week: the demo clock starts at
+// Sun, Nov 15, 9:30 AM; Mon has gym 8–9 and ML 10–11:30, Tue library 2–6 PM.
 import { mkdir, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { chromium } from 'playwright-core'
@@ -14,15 +17,21 @@ import { chromium } from 'playwright-core'
 const base = (process.env.E2E_BASE_URL || 'http://localhost:3000').replace(/\/$/, '')
 const outDir = path.resolve(process.env.E2E_SCREENSHOTS || 'test-results/e2e')
 const reel = 'https://www.instagram.com/reel/C8xAbc123/?igsh=xyz'
-const mockAnalysis = {
+const analysis = (hours = '8 AM–5 PM') => ({
   name: { value: 'Tartine Manufactory', source: 'Tartine Manufactory', confidence: 0.92 },
   // `type` is a category, not copied text; the source quote is the evidence.
   type: { value: 'bakery', source: 'Fresh croissants daily', confidence: 0.9 },
   area: { value: 'Mission', source: 'Mission District', confidence: 0.8 },
-  hours: { value: '8 AM–5 PM', source: '8-5 daily', confidence: 0.7 },
+  hours: { value: hours, source: hours, confidence: 0.7 },
   cost: { value: '$$', source: '$$', confidence: 0.6 },
   dates: { value: '', source: '', confidence: 0 },
-}
+})
+// The three suggestions for the seed week at the start of the demo.
+const seedSuggestions = [
+  'Today 10:30 AM · free until 10 PM',
+  'Tomorrow 11:30 AM · free until 10 PM',
+  'Tue 8 AM · free until 2 PM',
+]
 
 let failures = 0
 let shot = 0
@@ -37,7 +46,7 @@ const hasNotification = async (page) => (await page.locator('.notification').cou
 // On Home: the greeting and "Coming up" list, and neither the moment card nor the lock screen.
 const onHome = async (page) =>
   (await page.locator('.home-title h1').count()) === 1 &&
-  (await page.locator('.coming-up').count()) === 1 &&
+  (await page.locator('.coming-up:not(.someday)').count()) === 1 &&
   (await page.locator('.moment-screen').count()) === 0 &&
   (await page.locator('.lock-screen').count()) === 0
 // Sets the demo clock through its sheet, like a person would.
@@ -47,8 +56,30 @@ async function setClock(page, value) {
   await page.getByRole('button', { name: 'Set demo time' }).click()
 }
 const homeRowTime = (page, title) =>
-  page.locator('.plan-row', { hasText: title }).locator('em').innerText()
+  page.locator('.coming-up:not(.someday) .plan-row', { hasText: title }).locator('em').innerText()
 const momentWhen = (page) => page.locator('.moment-meta span').first().locator('b').innerText()
+const chips = async (page) =>
+  (await page.locator('.suggestion-chip').allInnerTexts()).map((chip) =>
+    chip.replace(/\n+/g, ' · '),
+  )
+const lastPlan = (page) =>
+  page.evaluate(() => JSON.parse(localStorage.getItem('gonna.plans')).at(-1))
+
+async function saveViaLink(page, chip) {
+  await page.goto(`${base}/save?u=${encodeURIComponent(reel)}`)
+  if (chip) await page.getByRole('button', { name: chip }).click()
+  await page.getByRole('button', { name: 'Save the plan' }).click()
+}
+async function addScreenshot(page) {
+  await page.getByRole('button', { name: /Add a screenshot/ }).click()
+  await page.setInputFiles('input[type=file]', {
+    name: 'reel.png',
+    mimeType: 'image/png',
+    buffer: await page.screenshot({ type: 'png' }), // any real image will do
+  })
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await page.getByRole('button', { name: 'Save details' }).waitFor()
+}
 
 try {
   await fetch(base)
@@ -65,7 +96,7 @@ const browser = await chromium.launch(
     : { channel: 'chrome', headless: true },
 )
 
-async function newPage({ clipboard = true } = {}) {
+async function newPage({ clipboard = true, hours } = {}) {
   const context = await browser.newContext({ viewport: { width: 1100, height: 950 } })
   if (clipboard)
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base })
@@ -77,15 +108,15 @@ async function newPage({ clipboard = true } = {}) {
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify(mockAnalysis),
+      body: JSON.stringify(analysis(hours)),
     }),
   )
   return { context, page, errors }
 }
 
-// ---------- 1. In-app: Home → Save a reel → paste link → when → save → screenshot details
+// ---------- 1. In-app: Home → Save a reel → paste link → free time → screenshot details
 {
-  console.log('\n== In-app "Save a reel" (paste link, then screenshot details)')
+  console.log('\n== In-app "Save a reel" (paste link, free time, screenshot details)')
   const { context, page, errors } = await newPage()
   await page.goto(base)
   await page.getByRole('button', { name: 'Save a reel' }).click()
@@ -105,7 +136,6 @@ async function newPage({ clipboard = true } = {}) {
   await page.fill('#reel-link', 'not a link')
   check('Continue disabled for invalid text', await continueBtn.isDisabled())
   check('invalid note shown', (await text(page, '#reel-link-note')).includes('doesn’t look like'))
-  await snap(page, 'link-screen-invalid')
 
   await page.fill('#reel-link', '')
   await page.evaluate((value) => navigator.clipboard.writeText(value), reel)
@@ -118,13 +148,19 @@ async function newPage({ clipboard = true } = {}) {
     .catch(() => {})
   check('Paste fills field from clipboard', (await page.inputValue('#reel-link')) === reel)
   check('Continue enabled for valid link', await continueBtn.isEnabled())
-  await snap(page, 'link-screen-pasted')
   await continueBtn.click()
 
   check('goes to "When do you want to go?"', (await text(page, 'h1')) === 'When do you want to go?')
+  const suggested = await chips(page)
   check(
-    'reel card shows link',
-    (await text(page, '.reel-link-card')).includes('instagram.com/reel/C8xAbc123'),
+    'three free-time suggestions from My week',
+    JSON.stringify(suggested) === JSON.stringify(seedSuggestions),
+    suggested.join(' | '),
+  )
+  check(
+    'This weekend and Someday kept',
+    (await page.getByRole('button', { name: 'This weekend' }).count()) === 1 &&
+      (await page.getByRole('button', { name: 'Someday' }).count()) === 1,
   )
   await snap(page, 'when-screen-in-app')
 
@@ -133,36 +169,31 @@ async function newPage({ clipboard = true } = {}) {
   check('back to link screen keeps link', (await page.inputValue('#reel-link')) === reel)
   await continueBtn.click()
 
-  await page.getByRole('button', { name: /Sat 4 PM/ }).click()
+  await page.getByRole('button', { name: /Tue 8 AM/ }).click()
+  check(
+    'hint spells out the choice',
+    (await text(page, '.when-hint')) === 'Tue, Nov 17, 8 AM · free until 2 PM',
+    await text(page, '.when-hint'),
+  )
   await page.getByRole('button', { name: 'Save the plan' }).click()
   check('no notification after saving', !(await hasNotification(page)))
   check(
     'save confirmation with check-in time',
-    (await text(page, '.saved-note')) === 'Saved for Sat, Nov 21, 4 PM. I’ll check in at 3:30 PM.',
+    (await text(page, '.saved-note')) === 'Saved for Tue, Nov 17, 8 AM. I’ll check in at 7:30 AM.',
     await text(page, '.saved-note'),
   )
   check('details step offered', (await text(page, 'h1')) === 'Want Gonna to fill in the details?')
-  const savedNow = await page.evaluate(() => JSON.parse(localStorage.getItem('gonna.plans')).at(-1))
+  const savedNow = await lastPlan(page)
   check(
-    'plan exists before details',
-    savedNow?.title === 'Saved reel' && savedNow?.reelUrl === reel,
+    'plan saved into the free window',
+    savedNow?.title === 'Saved reel' &&
+      savedNow?.when === '2026-11-17T08:00' &&
+      savedNow?.freeUntil === '14:00',
+    JSON.stringify({ when: savedNow?.when, freeUntil: savedNow?.freeUntil }),
   )
   await snap(page, 'details-step')
 
-  await page.getByRole('button', { name: /Add a screenshot/ }).click()
-  check('screenshot screen', (await text(page, 'h1')) === 'Let Gonna fill in the details.')
-  const fakeScreenshot = await page.screenshot({ type: 'png' }) // any real image will do
-  await page.setInputFiles('input[type=file]', {
-    name: 'reel.png',
-    mimeType: 'image/png',
-    buffer: fakeScreenshot,
-  })
-  await page.getByRole('button', { name: 'Continue' }).click()
-  await page.getByRole('button', { name: 'Save details' }).waitFor()
-  check(
-    'confirm has no time question',
-    (await page.getByText('When do you want to go?').count()) === 0,
-  )
+  await addScreenshot(page)
   check(
     'confirm prefilled from analysis',
     (await page.inputValue('input[aria-label=Name]')) === 'Tartine Manufactory',
@@ -171,6 +202,8 @@ async function newPage({ clipboard = true } = {}) {
   await snap(page, 'confirm-details')
   await page.getByRole('button', { name: 'Save details' }).click()
 
+  // Tue 8 AM fits a bakery open 8–5: no "Move to …?" prompt.
+  check('fitting time: no reschedule prompt', (await page.getByText('Keep my time').count()) === 0)
   check('"Save details" returns to Home (not the moment card)', await onHome(page))
   check(
     'home row meta from details',
@@ -190,31 +223,27 @@ async function newPage({ clipboard = true } = {}) {
       prefix: plan.image.slice(0, 23),
       bytes: Math.floor((base64.length * 3) / 4),
       width: image.naturalWidth,
-      when: plan.when,
-      freeUntil: plan.freeUntil,
+      hours: plan.hours,
     }
   })
   check('thumbnail is a JPEG data URL', stored.prefix === 'data:image/jpeg;base64,', stored.prefix)
   check('thumbnail ≤ 60 KB', stored.bytes <= 60 * 1024, `${(stored.bytes / 1024).toFixed(1)} KB`)
   check('thumbnail ~400px wide', stored.width > 0 && stored.width <= 400, `${stored.width}px`)
-  check(
-    'time from Sat 4 PM chip',
-    stored.when === '2026-11-21T16:00' && stored.freeUntil === '19:00',
-  )
+  check('opening hours kept with the plan', stored.hours === '8 AM–5 PM', stored.hours)
 
   // The notification only comes in the 30 minutes before the plan.
-  await setClock(page, '2026-11-21T15:00')
+  await setClock(page, '2026-11-17T07:00')
   check('no notification 60 min before', !(await hasNotification(page)))
-  await setClock(page, '2026-11-21T15:40')
+  await setClock(page, '2026-11-17T07:40')
   check(
     'notification 20 min before: title',
-    (await text(page, '.notification h2')) === 'Tartine Manufactory this afternoon?',
+    (await text(page, '.notification h2')) === 'Tartine Manufactory this morning?',
     await text(page, '.notification h2'),
   )
   check(
     'notification body',
     (await text(page, '.notification p')) ===
-      'You saved this Sunday · Mission · you’re free until 7:00 PM',
+      'You saved this Sunday · Mission · you’re free until 2 PM',
     await text(page, '.notification p'),
   )
   await snap(page, 'notification-detailed')
@@ -228,20 +257,19 @@ async function newPage({ clipboard = true } = {}) {
     'moment links to reel',
     (await page.getByRole('link', { name: /Open original reel/ }).getAttribute('href')) === reel,
   )
-  await snap(page, 'moment-detailed')
 
-  // "Next week" moves the plan a week; Home must say so and agree with the moment card.
+  // "Next week": the first free window that fits, at least 7 days later; Home says when.
   const before = await momentWhen(page)
-  check('moment WHEN before push', before === 'Sat, Nov 21, 4 PM', before)
+  check('moment WHEN before push', before === 'Tue, Nov 17, 8 AM', before)
   await page.getByRole('button', { name: 'Next week' }).click()
   check(
-    'Home says the plan moved',
+    'Home says where the plan moved',
     (await text(page, '.saved-note')) ===
-      'Moved Tartine Manufactory to Sat, Nov 28, 4 PM. I’ll check in at 3:30 PM.',
+      'Moved Tartine Manufactory to Tue, Nov 24, 8 AM. I’ll check in at 7:30 AM.',
     await text(page, '.saved-note'),
   )
   const rowAfter = await homeRowTime(page, 'Tartine Manufactory')
-  check('Home row shows the new date', rowAfter === 'Sat, Nov 28, 4 PM', rowAfter)
+  check('Home row shows the new date', rowAfter === 'Tue, Nov 24, 8 AM', rowAfter)
   await snap(page, 'home-after-push')
   await page.locator('.plan-row', { hasText: 'Tartine Manufactory' }).click()
   check('moment card matches Home after push', (await momentWhen(page)) === rowAfter)
@@ -254,12 +282,55 @@ async function newPage({ clipboard = true } = {}) {
     'no stock bakery photo anywhere on home',
     (await page.locator('img[src*="1548538931"]').count()) === 0,
   )
-  await snap(page, 'home-after-in-app')
   check('no page errors', errors.length === 0, errors.join(' | '))
   await context.close()
 }
 
-// ---------- 2. /save?u= → when → save → skip
+// ---------- 2. Details that clash with the chosen time: "closes at …. Move to …?"
+{
+  console.log('\n== Clashing details (Move / Keep my time)')
+  const { context, page, errors } = await newPage({ hours: '8 AM–12 PM' })
+  // Monday 11:30 + 90 minutes runs past a noon closing.
+  await saveViaLink(page, /Tomorrow 11:30 AM/)
+  await addScreenshot(page)
+  await page.getByRole('button', { name: 'Save details' }).click()
+  check(
+    'clash headline',
+    (await text(page, 'h1')) === 'Tartine Manufactory closes at 12 PM.',
+    await text(page, 'h1'),
+  )
+  check(
+    'offers the best fitting time',
+    (await text(page, '.reschedule-question')) === 'Move to Today 10:30 AM?',
+    await text(page, '.reschedule-question'),
+  )
+  await snap(page, 'reschedule-prompt')
+  await page.getByRole('button', { name: 'Move', exact: true }).click()
+  check('"Move" returns to Home', await onHome(page))
+  check(
+    'Home says where it moved',
+    (await text(page, '.saved-note')) ===
+      'Moved Tartine Manufactory to Sun, Nov 15, 10:30 AM. I’ll check in at 10 AM.',
+    await text(page, '.saved-note'),
+  )
+
+  // Same again, but keep the time.
+  await saveViaLink(page, /Tomorrow 11:30 AM/)
+  await addScreenshot(page)
+  await page.getByRole('button', { name: 'Save details' }).click()
+  check(
+    'clash prompt shown again',
+    (await text(page, 'h1')) === 'Tartine Manufactory closes at 12 PM.',
+  )
+  await page.getByRole('button', { name: 'Keep my time' }).click()
+  check('"Keep my time" returns to Home', await onHome(page))
+  const kept = await lastPlan(page)
+  check('time kept', kept.when === '2026-11-16T11:30', kept.when)
+  check('no page errors', errors.length === 0, errors.join(' | '))
+  await context.close()
+}
+
+// ---------- 3. /save?u= → default suggestion → skip
 {
   console.log('\n== /save?u= (skip details)')
   const { context, page, errors } = await newPage()
@@ -269,15 +340,22 @@ async function newPage({ clipboard = true } = {}) {
     (await text(page, 'h1')) === 'When do you want to go?',
   )
   check(
-    'same reel card',
-    (await text(page, '.reel-link-card')).includes('instagram.com/reel/C8xAbc123'),
+    'same suggestions as in-app',
+    JSON.stringify(await chips(page)) === JSON.stringify(seedSuggestions),
   )
+  await page.getByRole('button', { name: 'This weekend' }).click()
+  check(
+    'This weekend on a Sunday is today',
+    (await text(page, '.when-hint')) === 'Sun, Nov 15, 10:30 AM · free until 10 PM',
+    await text(page, '.when-hint'),
+  )
+  await page.getByRole('button', { name: /Today 10:30 AM/ }).click()
   await snap(page, 'when-screen-shared')
   await page.getByRole('button', { name: 'Save the plan' }).click()
-  check('same details step', (await text(page, 'h1')) === 'Want Gonna to fill in the details?')
   check(
     'save confirmation',
-    (await text(page, '.saved-note')) === 'Saved for Sun, Nov 15, 10 AM. I’ll check in at 9:30 AM.',
+    (await text(page, '.saved-note')) ===
+      'Saved for Sun, Nov 15, 10:30 AM. I’ll check in at 10 AM.',
     await text(page, '.saved-note'),
   )
   check(
@@ -286,7 +364,7 @@ async function newPage({ clipboard = true } = {}) {
   )
   await page.getByRole('button', { name: 'Skip for now' }).click()
   check('"Skip for now" returns to Home (not the moment card)', await onHome(page))
-  await setClock(page, '2026-11-15T09:45')
+  await setClock(page, '2026-11-15T10:10')
   check(
     'notification title (no details)',
     (await text(page, '.notification h2')) === 'Saved reel this morning?',
@@ -294,7 +372,7 @@ async function newPage({ clipboard = true } = {}) {
   )
   check(
     'notification body leaves out unknown area',
-    (await text(page, '.notification p')) === 'You saved this today · you’re free until 2:00 PM',
+    (await text(page, '.notification p')) === 'You saved this today · you’re free until 10 PM',
     await text(page, '.notification p'),
   )
   await snap(page, 'notification-undetailed')
@@ -303,18 +381,54 @@ async function newPage({ clipboard = true } = {}) {
     'moment placeholder links to reel',
     (await page.locator('a.moment-image.no-image').getAttribute('href')) === reel,
   )
-  check('moment shows FREE UNTIL', (await text(page, '.moment-meta')).includes('FREE UNTIL'))
-  await snap(page, 'moment-undetailed')
+  check('moment shows FREE UNTIL 10 PM', (await text(page, '.moment-meta')).includes('10 PM'))
   await page.getByRole('button', { name: 'Close' }).click()
   const row = page.locator('.plan-row', { hasText: 'Saved reel' })
   check('home row with link icon', (await row.locator('.plan-placeholder').count()) === 1)
   check('home row meta', (await row.locator('small').innerText()) === 'Reel from instagram.com')
-  await snap(page, 'home-after-shared')
   check('no page errors', errors.length === 0, errors.join(' | '))
   await context.close()
 }
 
-// ---------- 3. /save?u= → name it; back from the when screen
+// ---------- 4. Someday: no date, no check-in, no notification
+{
+  console.log('\n== Someday')
+  const { context, page, errors } = await newPage()
+  await page.goto(`${base}/save?u=${encodeURIComponent(reel)}`)
+  await page.getByRole('button', { name: 'Someday' }).click()
+  check(
+    'hint explains Someday',
+    (await text(page, '.when-hint')) ===
+      'No date, so no check-ins. It waits under Someday on Home.',
+  )
+  await page.getByRole('button', { name: 'Save the plan' }).click()
+  check(
+    'confirmation without a time',
+    (await text(page, '.saved-note')) === 'Saved for someday. No date, so no check-ins.',
+    await text(page, '.saved-note'),
+  )
+  check('stored with no date', (await lastPlan(page)).when === null)
+  await page.getByRole('button', { name: 'Skip for now' }).click()
+  check('back on Home', await onHome(page))
+  check(
+    'listed under Someday, not Coming up',
+    (await page.locator('.coming-up.someday .plan-row', { hasText: 'Saved reel' }).count()) === 1 &&
+      (await page
+        .locator('.coming-up:not(.someday) .plan-row', { hasText: 'Saved reel' })
+        .count()) === 0,
+  )
+  await snap(page, 'home-someday')
+  for (const time of ['2026-11-15T10:10', '2026-11-16T09:00', '2026-11-20T18:00']) {
+    await setClock(page, time)
+    check(`no notification at ${time}`, !(await hasNotification(page)))
+  }
+  await page.locator('.coming-up.someday .plan-row').click()
+  check('moment card says Someday', (await momentWhen(page)) === 'Someday')
+  check('no page errors', errors.length === 0, errors.join(' | '))
+  await context.close()
+}
+
+// ---------- 5. /save?u= → name it; back from the when screen
 {
   console.log('\n== /save?u= (name it; back navigation)')
   const { context, page, errors } = await newPage()
@@ -338,7 +452,6 @@ async function newPage({ clipboard = true } = {}) {
     JSON.stringify(nameField),
   )
   await page.fill('.name-form input', 'Taco spot in the Mission')
-  await snap(page, 'name-it')
   await page.getByRole('button', { name: 'Save name' }).click()
   check('"Save name" returns to Home (not the moment card)', await onHome(page))
   check(
@@ -349,7 +462,7 @@ async function newPage({ clipboard = true } = {}) {
   await context.close()
 }
 
-// ---------- 4. "Next week" on a plan that has already passed
+// ---------- 6. "Next week" on a plan that has already passed
 {
   console.log('\n== Next week on a past plan')
   const { context, page, errors } = await newPage()
@@ -360,14 +473,15 @@ async function newPage({ clipboard = true } = {}) {
   check('moment WHEN before push', (await momentWhen(page)) === 'Thu, Nov 19, 6 PM')
   await page.getByRole('button', { name: 'Next week' }).click()
   const row = await homeRowTime(page, 'SFMOMA student night')
-  check('pushed a week past now, not into the past', row === 'Thu, Dec 17, 6 PM', row)
+  // Event → evenings; Thu Dec 17 is free after the 2–6 PM library shift.
+  check('pushed a week past now, into a free evening', row === 'Thu, Dec 17, 6 PM', row)
   await page.locator('.plan-row', { hasText: 'SFMOMA student night' }).click()
   check('moment card matches Home', (await momentWhen(page)) === row)
   check('no page errors', errors.length === 0, errors.join(' | '))
   await context.close()
 }
 
-// ---------- 5. Edge cases: bad ?u=, clipboard blocked
+// ---------- 7. Edge cases: bad ?u=, clipboard blocked
 {
   console.log('\n== Edge cases')
   const { context, page, errors } = await newPage({ clipboard: false })
@@ -386,7 +500,6 @@ async function newPage({ clipboard = true } = {}) {
   )
   await page.press('#reel-link', 'Enter')
   check('Enter submits to the when screen', (await text(page, 'h1')) === 'When do you want to go?')
-  await snap(page, 'edge-enter')
   check('no page errors', errors.length === 0, errors.join(' | '))
   await context.close()
 }

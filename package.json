@@ -8,6 +8,7 @@
     "build": "NODE_OPTIONS=\"${NODE_OPTIONS:-} --no-deprecation\" next build",
     "start": "NODE_OPTIONS=\"${NODE_OPTIONS:-} --no-deprecation\" next start",
     "format": "oxfmt",
+    "test": "node --test --disable-warning=ExperimentalWarning \"src/**/*.test.ts\"",
     "test:e2e": "node scripts/e2e/clickthrough.mjs"
   },
   "dependencies": {

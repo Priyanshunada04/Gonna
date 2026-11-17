@@ -1823,3 +1823,28 @@ h1 {
 .home-content > .saved-note {
   margin-top: 14px;
 }
+
+/* Free-time suggestions on "When do you want to go?" */
+.when-hint {
+  margin: -8px 0 4px;
+  min-height: 16px;
+  color: var(--grey-3);
+  font-size: 11px;
+}
+.quick-save-content .empty-note {
+  padding: 16px 10px;
+}
+
+/* Plans with no date */
+.coming-up.someday {
+  margin-top: 22px;
+}
+
+/* "[Name] closes at 12 PM. Move to …?" after details */
+.reschedule-content h1 {
+  margin-top: 6px;
+}
+.reschedule-question {
+  margin-top: 16px;
+  font-size: 22px;
+}
