@@ -20,8 +20,9 @@ and Supabase have been removed. There is no database: app state lives in the bro
 
 The browser downscales the screenshot (≤1600px long edge, JPEG 0.85) and posts it as
 multipart `image` to `/api/analyze-reel`. The route validates type (JPG/PNG/WebP) and
-size (1 byte–8 MB), calls OpenAI Chat Completions (`gpt-4.1-mini`, vision) with a strict
-`reel_plan` JSON schema, validates the result, and returns
+size (1 byte–8 MB), calls Claude via `@anthropic-ai/sdk` (`claude-opus-5-5`, image input,
+`output_config.format` JSON schema, server-side refusal fallback), validates the result
+(including the 0–1 confidence range, which the schema can't express), and returns
 `{ name, type, area, hours, cost, dates }`, each `{ value, source, confidence }`.
 Errors are deliberately generic: `Invalid screenshot.` (400) or
 `The screenshot could not be read.` (502/503).
@@ -30,7 +31,7 @@ Keep the prompt, schema, checks and error messages stable unless asked to change
 
 ## Secrets
 
-- `OPENAI_API_KEY` is read only in `route.ts` via `process.env`. Never import it into
+- `ANTHROPIC_API_KEY` is read only in `route.ts` via `process.env`. Never import it into
   client code, never add it to `next.config.ts` `env`, never prefix it `NEXT_PUBLIC_`.
 - Local: put it in `.env.local` (git-ignored). Vercel: Project → Settings → Environment
   Variables.

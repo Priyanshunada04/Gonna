@@ -1,8 +1,11 @@
-// Server-only: reads OPENAI_API_KEY from the environment. Never import this from client code.
+// Server-only: reads ANTHROPIC_API_KEY from the environment. Never import this from client code.
+import Anthropic from '@anthropic-ai/sdk'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
+
+const model = 'claude-opus-5-5'
 
 const allowedImageTypes = new Set(['image/jpeg', 'image/png', 'image/webp'])
 const maxImageBytes = 8 * 1024 * 1024
@@ -10,6 +13,12 @@ const extractionKeys = ['name', 'type', 'area', 'hours', 'cost', 'dates'] as con
 
 const readError = 'The screenshot could not be read.'
 const invalidError = 'Invalid screenshot.'
+
+const systemPrompt =
+  'Read a screenshot of an Instagram reel. Use only words and tags visibly present in the screenshot. Never infer, identify, or guess missing details. For every field that is not explicitly shown, return an empty value, empty source, and confidence 0. A source must be the exact visible words or tag relied on, copied verbatim. Dates includes any visible date or date-related wording as one string.'
+const userPrompt = 'Extract the visible plan details from this screenshot.'
+
+type ImageMediaType = 'image/jpeg' | 'image/png' | 'image/webp'
 
 type ExtractedField = {
   value: string
@@ -19,6 +28,8 @@ type ExtractedField = {
 
 type ReelExtraction = Record<(typeof extractionKeys)[number], ExtractedField>
 
+// Claude structured outputs don't accept numeric `minimum`/`maximum`, so the 0–1 range
+// is stated in the description and enforced by isExtraction below.
 const fieldSchema = {
   type: 'object',
   additionalProperties: false,
@@ -26,9 +37,23 @@ const fieldSchema = {
   properties: {
     value: { type: 'string' },
     source: { type: 'string' },
-    confidence: { type: 'number', minimum: 0, maximum: 1 },
+    confidence: { type: 'number', description: 'Between 0 and 1.' },
   },
 } as const
+
+const reelPlanSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: [...extractionKeys],
+  properties: {
+    name: fieldSchema,
+    type: fieldSchema,
+    area: fieldSchema,
+    hours: fieldSchema,
+    cost: fieldSchema,
+    dates: fieldSchema,
+  },
+}
 
 function isExtraction(value: unknown): value is ReelExtraction {
   if (!value || typeof value !== 'object') return false
@@ -47,9 +72,9 @@ function isExtraction(value: unknown): value is ReelExtraction {
 }
 
 export async function POST(request: Request) {
-  const apiKey = process.env.OPENAI_API_KEY
+  const apiKey = process.env.ANTHROPIC_API_KEY
   if (!apiKey) {
-    console.error('OPENAI_API_KEY is not configured.')
+    console.error('ANTHROPIC_API_KEY is not configured.')
     return Response.json({ error: readError }, { status: 503 })
   }
 
@@ -70,66 +95,42 @@ export async function POST(request: Request) {
   }
 
   const base64 = Buffer.from(await image.arrayBuffer()).toString('base64')
-  const imageURL = `data:${image.type};base64,${base64}`
+  // Stay inside Vercel's 60 s function limit: two attempts of at most 25 s each.
+  const client = new Anthropic({ apiKey, timeout: 25_000, maxRetries: 1 })
 
   try {
-    const aiResponse = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
+    const message = await client.beta.messages.create({
+      model,
+      max_tokens: 16000,
+      // If a safety classifier declines, the API retries on a fallback model in the same call.
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      output_config: {
+        effort: 'medium',
+        format: { type: 'json_schema', schema: reelPlanSchema },
       },
-      body: JSON.stringify({
-        model: 'gpt-4.1-mini',
-        messages: [
-          {
-            role: 'system',
-            content:
-              'Read a screenshot of an Instagram reel. Use only words and tags visibly present in the screenshot. Never infer, identify, or guess missing details. For every field that is not explicitly shown, return an empty value, empty source, and confidence 0. A source must be the exact visible words or tag relied on, copied verbatim. Dates includes any visible date or date-related wording as one string.',
-          },
-          {
-            role: 'user',
-            content: [
-              {
-                type: 'text',
-                text: 'Extract the visible plan details from this screenshot.',
-              },
-              { type: 'image_url', image_url: { url: imageURL, detail: 'high' } },
-            ],
-          },
-        ],
-        response_format: {
-          type: 'json_schema',
-          json_schema: {
-            name: 'reel_plan',
-            strict: true,
-            schema: {
-              type: 'object',
-              additionalProperties: false,
-              required: extractionKeys,
-              properties: {
-                name: fieldSchema,
-                type: fieldSchema,
-                area: fieldSchema,
-                hours: fieldSchema,
-                cost: fieldSchema,
-                dates: fieldSchema,
-              },
+      system: systemPrompt,
+      messages: [
+        {
+          role: 'user',
+          content: [
+            {
+              type: 'image',
+              source: { type: 'base64', media_type: image.type as ImageMediaType, data: base64 },
             },
-          },
+            { type: 'text', text: userPrompt },
+          ],
         },
-      }),
+      ],
     })
 
-    if (!aiResponse.ok) {
-      console.error(`OpenAI request failed with status ${aiResponse.status}.`)
-      return Response.json({ error: readError }, { status: 502 })
+    if (message.stop_reason === 'refusal' || message.stop_reason === 'max_tokens') {
+      throw new Error(`Unusable stop reason: ${message.stop_reason}`)
     }
 
-    const response = (await aiResponse.json()) as {
-      choices?: Array<{ message?: { content?: string } }>
-    }
-    const outputText = response.choices?.[0]?.message?.content
+    const outputText = message.content
+      .map((block) => (block.type === 'text' ? block.text : ''))
+      .join('')
     if (!outputText) {
       throw new Error('Missing structured output')
     }
@@ -140,8 +141,19 @@ export async function POST(request: Request) {
     }
 
     return Response.json(result)
-  } catch {
-    console.error('Reel analysis failed before a valid result was returned.')
+  } catch (error) {
+    // Log only identifiers. Never log the key, the image or the API error message.
+    if (error instanceof Anthropic.APIConnectionError) {
+      console.error(`Claude request failed before a response (${error.constructor.name}).`)
+    } else if (error instanceof Anthropic.APIError) {
+      console.error(
+        `Claude request failed with status ${error.status} (type: ${error.type ?? 'none'}, request id: ${error.requestID ?? 'none'}).`,
+      )
+    } else {
+      console.error(
+        `Reel analysis failed before a valid result was returned (${error instanceof Error ? error.message.slice(0, 80) : 'unknown'}).`,
+      )
+    }
     return Response.json({ error: readError }, { status: 502 })
   }
 }
