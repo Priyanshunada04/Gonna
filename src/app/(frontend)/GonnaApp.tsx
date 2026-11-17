@@ -2,7 +2,6 @@
 
 import Image from 'next/image'
 import { useEffect, useState, type ChangeEvent, type ReactNode } from 'react'
-import { projectId, publicAnonKey } from '../../../utils/supabase/info'
 
 const bakeryImage =
   'https://images.unsplash.com/photo-1548538931-b47653628cdc?crop=entropy&cs=tinysrgb&fit=crop&fm=jpg&q=85&w=1200'
@@ -49,7 +48,7 @@ const emptyExtraction = (): ReelExtraction =>
     extractionKeys.map((key) => [key, { value: '', source: '', confidence: 0 }]),
   ) as ReelExtraction
 
-const analyzeReelURL = `https://${projectId}.supabase.co/functions/v1/make-server-ba442e6f/analyze-reel`
+const analyzeReelURL = '/api/analyze-reel'
 
 const seedCommitments: Commitment[] = [
   { id: 'ml', title: 'ML class', days: [1, 3], start: '10:00', end: '11:30', kind: 'class' },
@@ -539,10 +538,6 @@ function SaveScreen({
       formData.append('image', screenshot)
       const response = await fetch(analyzeReelURL, {
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${publicAnonKey}`,
-          apikey: publicAnonKey,
-        },
         body: formData,
       })
       if (!response.ok) throw new Error('analysis failed')
