@@ -21,6 +21,11 @@ and Supabase have been removed. There is no database: app state lives in the bro
 Link first, details second. Both ways in (`/save?u=` and Home → "Save a reel", which asks
 only for the link) share one flow: pick a time → the plan is saved right away as
 "Saved reel" → an optional step offers a screenshot (analyze → confirm) or a short name.
+The step right after saving confirms "Saved for [day, time]. I'll check in at [30 min
+before]."; finishing it returns to Home. The lock-screen notification appears only when the
+demo clock is set inside a plan's 30-minute check-in window; its copy uses only known parts.
+"Next week" moves a plan to at least a week after the later of its date and now, and Home
+says where it moved.
 Plans can have empty `type`/`area`/`detail`/`image`; every screen must render without them.
 A screenshot's ~400px JPEG thumbnail (≤ 60 KB data URL) is stored as the plan's `image`.
 - `src/lib/make-site-settings.ts`, `src/lib/make-custom-code.tsx` – read
@@ -36,6 +41,9 @@ size (1 byte–8 MB), calls Claude via `@anthropic-ai/sdk` (`claude-opus-5-5`, i
 `output_config.format` JSON schema, server-side refusal fallback), validates the result
 (including the 0–1 confidence range, which the schema can't express), and returns
 `{ name, type, area, hours, cost, dates }`, each `{ value, source, confidence }`.
+`type.value` is a category, never copied text: one of bakery, café, restaurant, event,
+museum, outdoors, trip, activity, other, or empty (enforced by the schema enum and the
+checks); `type.source` quotes the visible evidence.
 Errors are deliberately generic: `Invalid screenshot.` (400) or
 `The screenshot could not be read.` (502/503).
 

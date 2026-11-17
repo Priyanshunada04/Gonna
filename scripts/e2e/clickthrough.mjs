@@ -16,7 +16,8 @@ const outDir = path.resolve(process.env.E2E_SCREENSHOTS || 'test-results/e2e')
 const reel = 'https://www.instagram.com/reel/C8xAbc123/?igsh=xyz'
 const mockAnalysis = {
   name: { value: 'Tartine Manufactory', source: 'Tartine Manufactory', confidence: 0.92 },
-  type: { value: 'Bakery', source: 'bakery', confidence: 0.9 },
+  // `type` is a category, not copied text; the source quote is the evidence.
+  type: { value: 'bakery', source: 'Fresh croissants daily', confidence: 0.9 },
   area: { value: 'Mission', source: 'Mission District', confidence: 0.8 },
   hours: { value: '8 AM–5 PM', source: '8-5 daily', confidence: 0.7 },
   cost: { value: '$$', source: '$$', confidence: 0.6 },
@@ -32,6 +33,16 @@ const check = (label, ok, detail = '') => {
 const snap = (page, name) =>
   page.screenshot({ path: path.join(outDir, `${String(++shot).padStart(2, '0')}-${name}.png`) })
 const text = (page, selector) => page.locator(selector).first().innerText()
+const hasNotification = async (page) => (await page.locator('.notification').count()) > 0
+// Sets the demo clock through its sheet, like a person would.
+async function setClock(page, value) {
+  await page.locator('.demo-clock').click()
+  await page.fill('.clock-sheet input[type=datetime-local]', value)
+  await page.getByRole('button', { name: 'Set demo time' }).click()
+}
+const homeRowTime = (page, title) =>
+  page.locator('.plan-row', { hasText: title }).locator('em').innerText()
+const momentWhen = (page) => page.locator('.moment-meta span').first().locator('b').innerText()
 
 try {
   await fetch(base)
@@ -118,6 +129,12 @@ async function newPage({ clipboard = true } = {}) {
 
   await page.getByRole('button', { name: /Sat 4 PM/ }).click()
   await page.getByRole('button', { name: 'Save the plan' }).click()
+  check('no notification after saving', !(await hasNotification(page)))
+  check(
+    'save confirmation with check-in time',
+    (await text(page, '.saved-note')) === 'Saved for Sat, Nov 21, 4 PM. I’ll check in at 3:30 PM.',
+    await text(page, '.saved-note'),
+  )
   check('details step offered', (await text(page, 'h1')) === 'Want Gonna to fill in the details?')
   const savedNow = await page.evaluate(() => JSON.parse(localStorage.getItem('gonna.plans')).at(-1))
   check(
@@ -144,15 +161,18 @@ async function newPage({ clipboard = true } = {}) {
     'confirm prefilled from analysis',
     (await page.inputValue('input[aria-label=Name]')) === 'Tartine Manufactory',
   )
+  check('type shown as a category', (await page.inputValue('input[aria-label=Type]')) === 'Bakery')
   await snap(page, 'confirm-details')
   await page.getByRole('button', { name: 'Save details' }).click()
 
-  check('notification uses name', (await text(page, '.notification h2')) === 'Tartine Manufactory?')
+  check('details saved → Home, no notification', !(await hasNotification(page)))
   check(
-    'notification detail line',
-    (await text(page, '.notification p')).startsWith('Bakery · Mission'),
+    'home row meta from details',
+    (await page
+      .locator('.plan-row', { hasText: 'Tartine Manufactory' })
+      .locator('small')
+      .innerText()) === 'Bakery · Mission',
   )
-  await snap(page, 'notification-detailed')
 
   const stored = await page.evaluate(async () => {
     const plan = JSON.parse(localStorage.getItem('gonna.plans')).at(-1)
@@ -176,6 +196,23 @@ async function newPage({ clipboard = true } = {}) {
     stored.when === '2026-11-21T16:00' && stored.freeUntil === '19:00',
   )
 
+  // The notification only comes in the 30 minutes before the plan.
+  await setClock(page, '2026-11-21T15:00')
+  check('no notification 60 min before', !(await hasNotification(page)))
+  await setClock(page, '2026-11-21T15:40')
+  check(
+    'notification 20 min before: title',
+    (await text(page, '.notification h2')) === 'Tartine Manufactory this afternoon?',
+    await text(page, '.notification h2'),
+  )
+  check(
+    'notification body',
+    (await text(page, '.notification p')) ===
+      'You saved this Sunday · Mission · you’re free until 7:00 PM',
+    await text(page, '.notification p'),
+  )
+  await snap(page, 'notification-detailed')
+
   await page.locator('.notification').click()
   check(
     'moment card shows thumbnail',
@@ -186,10 +223,26 @@ async function newPage({ clipboard = true } = {}) {
     (await page.getByRole('link', { name: /Open original reel/ }).getAttribute('href')) === reel,
   )
   await snap(page, 'moment-detailed')
+
+  // "Next week" moves the plan a week; Home must say so and agree with the moment card.
+  const before = await momentWhen(page)
+  check('moment WHEN before push', before === 'Sat, Nov 21, 4 PM', before)
+  await page.getByRole('button', { name: 'Next week' }).click()
+  check(
+    'Home says the plan moved',
+    (await text(page, '.saved-note')) ===
+      'Moved Tartine Manufactory to Sat, Nov 28, 4 PM. I’ll check in at 3:30 PM.',
+    await text(page, '.saved-note'),
+  )
+  const rowAfter = await homeRowTime(page, 'Tartine Manufactory')
+  check('Home row shows the new date', rowAfter === 'Sat, Nov 28, 4 PM', rowAfter)
+  await snap(page, 'home-after-push')
+  await page.locator('.plan-row', { hasText: 'Tartine Manufactory' }).click()
+  check('moment card matches Home after push', (await momentWhen(page)) === rowAfter)
   await page.getByRole('button', { name: 'Close' }).click()
   check(
-    'home lists the plan',
-    (await page.locator('.plan-row', { hasText: 'Tartine Manufactory' }).count()) === 1,
+    'moved notice clears once you leave Home',
+    (await page.locator('.saved-note').count()) === 0,
   )
   check(
     'no stock bakery photo anywhere on home',
@@ -217,14 +270,26 @@ async function newPage({ clipboard = true } = {}) {
   await page.getByRole('button', { name: 'Save the plan' }).click()
   check('same details step', (await text(page, 'h1')) === 'Want Gonna to fill in the details?')
   check(
+    'save confirmation',
+    (await text(page, '.saved-note')) === 'Saved for Sun, Nov 15, 10 AM. I’ll check in at 9:30 AM.',
+    await text(page, '.saved-note'),
+  )
+  check(
     '?u= dropped from the URL',
     new URL(page.url()).pathname === '/' && !page.url().includes('u='),
   )
   await page.getByRole('button', { name: 'Skip for now' }).click()
-  check('notification title', (await text(page, '.notification h2')) === 'The reel you saved today')
+  check('skip → Home, no notification', !(await hasNotification(page)))
+  await setClock(page, '2026-11-15T09:45')
   check(
-    'notification free-until',
-    (await text(page, '.notification p')) === 'You’re free until 2:00 PM',
+    'notification title (no details)',
+    (await text(page, '.notification h2')) === 'Saved reel this morning?',
+    await text(page, '.notification h2'),
+  )
+  check(
+    'notification body leaves out unknown area',
+    (await text(page, '.notification p')) === 'You saved this today · you’re free until 2:00 PM',
+    await text(page, '.notification p'),
   )
   await snap(page, 'notification-undetailed')
   await page.locator('.notification').click()
@@ -256,15 +321,34 @@ async function newPage({ clipboard = true } = {}) {
   await page.fill('.name-form input', 'Taco spot in the Mission')
   await snap(page, 'name-it')
   await page.getByRole('button', { name: 'Save name' }).click()
+  check('name saved → Home, no notification', !(await hasNotification(page)))
   check(
-    'notification uses name',
-    (await text(page, '.notification h2')) === 'Taco spot in the Mission?',
+    'home lists the named plan',
+    (await page.locator('.plan-row', { hasText: 'Taco spot in the Mission' }).count()) === 1,
   )
   check('no page errors', errors.length === 0, errors.join(' | '))
   await context.close()
 }
 
-// ---------- 4. Edge cases: bad ?u=, clipboard blocked
+// ---------- 4. "Next week" on a plan that has already passed
+{
+  console.log('\n== Next week on a past plan')
+  const { context, page, errors } = await newPage()
+  await page.goto(base)
+  await setClock(page, '2026-12-10T09:00')
+  check('no notification when nothing is due', !(await hasNotification(page)))
+  await page.locator('.plan-row', { hasText: 'SFMOMA student night' }).click()
+  check('moment WHEN before push', (await momentWhen(page)) === 'Thu, Nov 19, 6 PM')
+  await page.getByRole('button', { name: 'Next week' }).click()
+  const row = await homeRowTime(page, 'SFMOMA student night')
+  check('pushed a week past now, not into the past', row === 'Thu, Dec 17, 6 PM', row)
+  await page.locator('.plan-row', { hasText: 'SFMOMA student night' }).click()
+  check('moment card matches Home', (await momentWhen(page)) === row)
+  check('no page errors', errors.length === 0, errors.join(' | '))
+  await context.close()
+}
+
+// ---------- 5. Edge cases: bad ?u=, clipboard blocked
 {
   console.log('\n== Edge cases')
   const { context, page, errors } = await newPage({ clipboard: false })

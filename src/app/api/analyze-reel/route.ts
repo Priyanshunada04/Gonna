@@ -14,8 +14,22 @@ const extractionKeys = ['name', 'type', 'area', 'hours', 'cost', 'dates'] as con
 const readError = 'The screenshot could not be read.'
 const invalidError = 'Invalid screenshot.'
 
-const systemPrompt =
-  'Read a screenshot of an Instagram reel. Use only words and tags visibly present in the screenshot. Never infer, identify, or guess missing details. For every field that is not explicitly shown, return an empty value, empty source, and confidence 0. A source must be the exact visible words or tag relied on, copied verbatim. Dates includes any visible date or date-related wording as one string.'
+// `type` is a fixed category, never text copied from the image. '' means nothing visible
+// shows what kind of place or plan it is.
+const typeCategories = [
+  'bakery',
+  'café',
+  'restaurant',
+  'event',
+  'museum',
+  'outdoors',
+  'trip',
+  'activity',
+  'other',
+] as const
+const typeValues = new Set<string>(['', ...typeCategories])
+
+const systemPrompt = `Read a screenshot of an Instagram reel. Use only words and tags visibly present in the screenshot. Never infer, identify, or guess missing details. For every field that is not explicitly shown, return an empty value, empty source, and confidence 0. A source must be the exact visible words or tag relied on, copied verbatim. Dates includes any visible date or date-related wording as one string. Type is the one field whose value is not copied from the screenshot: it must be exactly one of these categories: ${typeCategories.join(', ')}. Choose the category the visible words or tags clearly support, or other if they support none of the rest, and put those visible words or tag, copied verbatim, in source as the evidence. If nothing visible shows what kind of place or plan it is, return an empty type.`
 const userPrompt = 'Extract the visible plan details from this screenshot.'
 
 type ImageMediaType = 'image/jpeg' | 'image/png' | 'image/webp'
@@ -41,13 +55,21 @@ const fieldSchema = {
   },
 } as const
 
+const typeFieldSchema = {
+  ...fieldSchema,
+  properties: {
+    ...fieldSchema.properties,
+    value: { type: 'string', enum: ['', ...typeCategories] },
+  },
+} as const
+
 const reelPlanSchema = {
   type: 'object',
   additionalProperties: false,
   required: [...extractionKeys],
   properties: {
     name: fieldSchema,
-    type: fieldSchema,
+    type: typeFieldSchema,
     area: fieldSchema,
     hours: fieldSchema,
     cost: fieldSchema,
@@ -58,6 +80,8 @@ const reelPlanSchema = {
 function isExtraction(value: unknown): value is ReelExtraction {
   if (!value || typeof value !== 'object') return false
   const record = value as Record<string, unknown>
+  const type = record.type as Record<string, unknown> | undefined
+  if (!type || !typeValues.has(type.value as string)) return false
   return extractionKeys.every((key) => {
     const field = record[key] as Record<string, unknown> | undefined
     return (

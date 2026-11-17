@@ -36,8 +36,6 @@ type Plan = {
   savedAt: string
   // Time of day ("HH:MM") you're free until, from the slot picked when saving.
   freeUntil?: string
-  // Saved from a shared link and not named yet; the title is the "Saved reel" placeholder.
-  untitled?: boolean
 }
 
 type Stats = { resolved: number; went: number; released: number }
@@ -281,8 +279,6 @@ const savedPlaceholderTitle = 'Saved reel'
 const planMeta = (plan: Plan) =>
   [plan.type, plan.area].filter(Boolean).join(' · ') ||
   `Reel from ${describeReelLink(plan.reelUrl).host}`
-const planDetailLine = (plan: Plan) =>
-  [plan.type, plan.area, plan.detail].filter(Boolean).join(' · ')
 const reelHref = (plan: Plan) => parseReelLink(plan.reelUrl) ?? undefined
 
 // "2:00 PM" you're free until on the plan's day: the slot picked when saving, otherwise the
@@ -308,6 +304,56 @@ function savedDayLabel(savedAt: string, now: string) {
   if (days > 1 && days < 7)
     return new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(date)
   return `on ${new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(date)}`
+}
+
+const minuteMs = 60 * 1000
+const weekMs = 7 * 24 * 60 * minuteMs
+// Gonna checks in (the lock-screen notification) this long before a plan.
+const checkInLeadMs = 30 * minuteMs
+
+// Date → the "YYYY-MM-DDTHH:MM" local format plans and the demo clock use.
+const toLocalValue = (date: Date) => {
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
+    date.getHours(),
+  )}:${pad(date.getMinutes())}`
+}
+
+// "3:30 PM": when Gonna will check in for a plan, or null if that moment has passed.
+function checkInTime(when: string, now: string) {
+  const checkIn = new Date(parseLocal(when).getTime() - checkInLeadMs)
+  return checkIn >= parseLocal(now) ? formatTime(checkIn) : null
+}
+
+// "Saved for Sat, Nov 21, 4 PM. I'll check in at 3:30 PM." (check-in left out once it's passed)
+function PlanConfirmation({ lead, when, now }: { lead: string; when: string; now: string }) {
+  const checkIn = checkInTime(when, now)
+  return (
+    <div className="saved-note" role="status">
+      <span>
+        <Icon name="check" size={15} />
+      </span>
+      <p>
+        {lead} <b>{formatPlanTime(when)}</b>.{checkIn && ` I’ll check in at ${checkIn}.`}
+      </p>
+    </div>
+  )
+}
+
+// The planned plan whose check-in window (the 30 minutes before it) contains `now`.
+function findDuePlan(plans: Plan[], now: string) {
+  const current = parseLocal(now).getTime()
+  return plans
+    .filter((plan) => {
+      const until = parseLocal(plan.when).getTime() - current
+      return plan.outcome === 'planned' && until >= 0 && until <= checkInLeadMs
+    })
+    .sort((a, b) => a.when.localeCompare(b.when))[0]
+}
+
+const partOfDay = (when: string) => {
+  const hour = parseLocal(when).getHours()
+  return hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'
 }
 
 type IconName =
@@ -636,12 +682,15 @@ function HomeScreen({
   stats,
   openPlan,
   navigate,
+  movedPlan,
 }: {
   now: string
   plans: Plan[]
   stats: Stats
   openPlan: (id: string) => void
   navigate: (view: View) => void
+  // Set right after "Next week", so the new date isn't a silent change.
+  movedPlan?: Plan
 }) {
   const activePlans = plans
     .filter((plan) => plan.outcome === 'planned')
@@ -657,6 +706,9 @@ function HomeScreen({
           <p>{formatDay(now)}</p>
           <h1>{greeting}, Priyanshu.</h1>
         </div>
+        {movedPlan && (
+          <PlanConfirmation lead={`Moved ${movedPlan.title} to`} when={movedPlan.when} now={now} />
+        )}
         <section className="coming-up">
           <div className="section-heading">
             <h2>Coming up</h2>
@@ -975,14 +1027,7 @@ function DetailsScreen({
       <StatusBar now={now} />
       <Header />
       <main className="content details-content">
-        <div className="saved-note">
-          <span>
-            <Icon name="check" size={15} />
-          </span>
-          <p>
-            Saved for <b>{formatPlanTime(plan.when)}</b>. That’s the part that matters.
-          </p>
-        </div>
+        <PlanConfirmation lead="Saved for" when={plan.when} now={now} />
         <div>
           <span className="step-label">OPTIONAL</span>
           <h1>Want Gonna to fill in the details?</h1>
@@ -1057,7 +1102,11 @@ function ConfirmScreen({
 }) {
   const [values, setValues] = useState<EditableExtraction>(
     Object.fromEntries(
-      extractionKeys.map((key) => [key, extraction[key].value]),
+      extractionKeys.map((key) => {
+        const value = extraction[key].value
+        // `type` arrives as a lowercase category ("bakery"); show it like the other plans.
+        return [key, key === 'type' && value ? value[0].toUpperCase() + value.slice(1) : value]
+      }),
     ) as EditableExtraction,
   )
   const labels: Record<ExtractedKey, string> = {
@@ -1145,8 +1194,15 @@ function LockScreen({
   commitments: Commitment[]
   navigate: (view: View) => void
 }) {
-  const detailLine = planDetailLine(plan)
   const freeUntil = planFreeUntil(plan, commitments)
+  // Only the parts that are known: "You saved this today · Mission · you're free until 7:00 PM"
+  const body = [
+    `You saved this ${savedDayLabel(plan.savedAt, now)}`,
+    plan.area,
+    freeUntil && `you’re free until ${freeUntil}`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
   return (
     <div className="screen lock-screen">
       <div className="lock-wallpaper" />
@@ -1166,16 +1222,9 @@ function LockScreen({
             <span>now</span>
           </div>
           <h2>
-            {plan.untitled
-              ? `The reel you saved ${savedDayLabel(plan.savedAt, now)}`
-              : `${plan.title}?`}
+            {plan.title} this {partOfDay(plan.when)}?
           </h2>
-          <p>
-            {detailLine ||
-              (freeUntil
-                ? `You’re free until ${freeUntil}`
-                : `Planned for ${formatPlanTime(plan.when)}`)}
-          </p>
+          <p>{body}</p>
         </button>
         <div className="lock-hint">Tap the notification to open your plan</div>
       </main>
@@ -1533,6 +1582,8 @@ function App({
   const [reelUrl, setReelUrl] = useState(sharedReelUrl ?? '')
   // The just-saved plan the details step (screenshot or name) is filling in.
   const [detailsPlanId, setDetailsPlanId] = useState<string | null>(null)
+  // The plan "Next week" just moved; Home says so until you leave it.
+  const [movedPlanId, setMovedPlanId] = useState<string | null>(null)
   const [commitments, setCommitments] = useStoredState('gonna.commitments', seedCommitments)
   const [plans, setPlans] = useStoredState('gonna.plans', seedPlans, migratePlans)
   const [stats, setStats] = useStoredState('gonna.stats', seedStats)
@@ -1545,6 +1596,10 @@ function App({
   const [screenshotThumbnail, setScreenshotThumbnail] = useState('')
   const selectedPlan = plans.find(({ id }) => id === selectedPlanId) ?? plans[0] ?? seedPlans[0]
   const detailsPlan = plans.find(({ id }) => id === detailsPlanId)
+
+  useEffect(() => {
+    if (view !== 'home') setMovedPlanId(null)
+  }, [view])
 
   // Once the shared link has been used (or left), drop ?u= so a refresh can't save it twice.
   useEffect(() => {
@@ -1568,7 +1623,6 @@ function App({
     const plan: Plan = {
       id: `reel-${Date.now()}`,
       title: savedPlaceholderTitle,
-      untitled: true,
       type: '',
       area: '',
       detail: '',
@@ -1587,18 +1641,18 @@ function App({
     setView('details')
   }
 
+  // The confirmation was shown right after "Save the plan"; the notification waits for the
+  // check-in window (see setDemoNow).
   const finishDetails = (changes?: Partial<Plan>) => {
     if (detailsPlan && changes) updatePlan(detailsPlan.id, changes)
     setDetailsPlanId(null)
-    setView('lock')
+    setView('home')
   }
 
   const saveDetails = (values: EditableExtraction) => {
     if (!detailsPlan) return
-    const name = values.name.trim()
     finishDetails({
-      title: name || detailsPlan.title,
-      untitled: name ? false : detailsPlan.untitled,
+      title: values.name.trim() || detailsPlan.title,
       type: values.type.trim(),
       area: values.area.trim(),
       detail: [values.hours.trim(), values.cost.trim(), values.dates.trim()]
@@ -1618,22 +1672,30 @@ function App({
     setView('home')
   }
 
+  // "Next week": same weekday and time, at least a week after the plan or after now,
+  // whichever is later (so a plan that already passed doesn't land in the past again).
   const pushPlan = () => {
     const later = parseLocal(selectedPlan.when)
-    later.setDate(later.getDate() + 7)
-    const nextWhen = `${later.getFullYear()}-${String(later.getMonth() + 1).padStart(2, '0')}-${String(
-      later.getDate(),
-    ).padStart(2, '0')}T${String(later.getHours()).padStart(2, '0')}:${String(
-      later.getMinutes(),
-    ).padStart(2, '0')}`
-    setPlans(
-      plans.map((plan) =>
-        plan.id === selectedPlan.id
-          ? { ...plan, when: nextWhen, pushCount: plan.pushCount + 1 }
-          : plan,
-      ),
-    )
+    const earliest = Math.max(later.getTime(), parseLocal(now).getTime()) + weekMs
+    while (later.getTime() < earliest) later.setDate(later.getDate() + 7)
+    updatePlan(selectedPlan.id, {
+      when: toLocalValue(later),
+      pushCount: selectedPlan.pushCount + 1,
+    })
+    setMovedPlanId(selectedPlan.id)
     setView('home')
+  }
+
+  // Moving the demo clock into a plan's check-in window is what brings up the notification.
+  const setDemoNow = (value: string) => {
+    setNow(value)
+    const due = findDuePlan(plans, value)
+    if (due) {
+      setSelectedPlanId(due.id)
+      setView('lock')
+    } else if (view === 'lock') {
+      setView('home')
+    }
   }
 
   const resetDemo = () => {
@@ -1643,6 +1705,7 @@ function App({
     setNow(seedNow)
     setSelectedPlanId(seedPlans[0].id)
     setDetailsPlanId(null)
+    setMovedPlanId(null)
     setReelUrl('')
     setView('home')
   }
@@ -1690,7 +1753,7 @@ function App({
             now={now}
             plan={detailsPlan}
             onScreenshot={() => setView('add-screenshot')}
-            onName={(name) => finishDetails({ title: name, untitled: false })}
+            onName={(name) => finishDetails({ title: name })}
             onSkip={() => finishDetails()}
           />
         )
@@ -1738,7 +1801,14 @@ function App({
         )
     }
     return (
-      <HomeScreen now={now} plans={plans} stats={stats} openPlan={openPlan} navigate={setView} />
+      <HomeScreen
+        now={now}
+        plans={plans}
+        stats={stats}
+        openPlan={openPlan}
+        navigate={setView}
+        movedPlan={plans.find(({ id }) => id === movedPlanId)}
+      />
     )
   }
 
@@ -1746,7 +1816,7 @@ function App({
     <div className="demo-stage">
       <div className="phone-frame">
         {renderView()}
-        <DemoClock now={now} setNow={setNow} onReset={resetDemo} />
+        <DemoClock now={now} setNow={setDemoNow} onReset={resetDemo} />
       </div>
       <div className="desktop-note">
         <b>Gonna</b>

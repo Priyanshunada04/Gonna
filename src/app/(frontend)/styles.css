@@ -1820,3 +1820,6 @@ h1 {
 .figma-bypass-link:focus {
   transform: translateY(0);
 }
+.home-content > .saved-note {
+  margin-top: 14px;
+}
