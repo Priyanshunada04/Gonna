@@ -15,6 +15,9 @@ and Supabase have been removed. There is no database: app state lives in the bro
 - `src/lib/reel-link.ts` – `parseReelLink` (http(s)-only link check shared by `/save?u=` and
   the in-app link field) and `describeReelLink`.
 - `src/lib/free-time.ts` – the free-time engine (see Free time below).
+- `src/lib/my-week.ts` – a real week: the raw text, its commitments (the demo's seed week)
+  and the one clarifying question expected from parse-week. Shared by the app and the tests;
+  changing it changes the e2e expectations.
 - `src/app/api/analyze-reel/route.ts` – `POST /api/analyze-reel`, the only server code.
 - `src/lib/make-site-settings.ts`, `src/lib/make-custom-code.tsx` – read
   `.figma/make/site.json` for title/meta/custom scripts (currently empty).

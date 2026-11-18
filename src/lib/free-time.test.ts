@@ -18,8 +18,10 @@ import {
   type CommitmentLike,
   type PlanLike,
 } from './free-time.ts'
+import { myWeekCommitments } from './my-week.ts'
 
-// The app's seed week. 2026-11-15 is a Sunday.
+// A sample week with plans on it (the demo's first seed week; the demo now uses my-week.ts,
+// tested below). 2026-11-15 is a Sunday.
 const week: CommitmentLike[] = [
   { days: [1, 3], start: '10:00', end: '11:30' }, // ML class Mon, Wed
   { days: [2, 4], start: '14:00', end: '18:00' }, // Library shift Tue, Thu
@@ -138,6 +140,79 @@ describe('findFreeWindows', () => {
       )
     }
     assert.equal(addMinutes('2026-03-07T12:00', 24 * 60), '2026-03-08T12:00')
+  })
+})
+
+describe('a real week (my-week.ts, the demo seed)', () => {
+  const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+  const short = (time: string) => formatShortTime(time).replace(/ (AM|PM)$/, '')
+  // "Mon 1–4 PM", "Sun 8 AM–1 PM": the meridiem once when both ends share it.
+  const describeWindow = ({ start, end }: { start: string; end: string }) => {
+    const [from, to] = [formatShortTime(start.slice(11)), formatShortTime(end.slice(11))]
+    const sameHalf = from.slice(-2) === to.slice(-2)
+    const day = weekdays[new Date(`${start.slice(0, 10)}T12:00Z`).getUTCDay()]
+    return `${day} ${sameHalf ? short(start.slice(11)) : from}–${to}`
+  }
+
+  test('free windows over a whole week, Mon–Sun', () => {
+    const windows = findFreeWindows({
+      now: '2026-11-16T00:00', // Monday, before the day starts
+      commitments: myWeekCommitments,
+      plans: [],
+      days: 7,
+    })
+    assert.deepEqual(windows.map(describeWindow), [
+      'Mon 1–4 PM',
+      'Mon 6:45–10 PM',
+      'Tue 8–9:30 AM',
+      'Tue 12:30–5 PM',
+      'Tue 7–10 PM',
+      'Wed 1–3 PM',
+      'Wed 7–10 PM',
+      'Thu 8–9:30 AM',
+      'Thu 5–10 PM',
+      'Fri 1–10 PM',
+      'Sat 2–10 PM',
+      'Sun 8 AM–1 PM',
+      'Sun 4–10 PM',
+    ])
+  })
+
+  test('early gym and short gaps are not windows', () => {
+    // Gym 6:30–7:30 is before the day starts; Mon/Wed/Fri/Sat 8–9 and Thu 12:30–1 are
+    // under 90 minutes.
+    const windows = findFreeWindows({
+      now: '2026-11-16T00:00',
+      commitments: myWeekCommitments,
+      plans: [],
+      days: 7,
+    })
+    assert.ok(windows.every((window) => window.start.slice(11) >= '08:00'))
+    assert.ok(!windows.some((window) => window.start === '2026-11-19T12:30'))
+  })
+
+  test('at the demo clock (Sun 7 AM) a bakery gets Sunday 8 AM, free until 1 PM', () => {
+    // 7 AM is the latest clock that still leaves the hour's notice before 8 AM, which is
+    // why the demo starts there.
+    const [top] = suggestTimes({
+      now: '2026-11-15T07:00',
+      commitments: myWeekCommitments,
+      plans: [],
+      type: 'Bakery',
+    })
+    assert.equal(top.when, '2026-11-15T08:00')
+    assert.equal(top.freeUntil, '13:00')
+    assert.equal(`${top.label} · ${top.reason}`, 'Today 8 AM · free until 1 PM')
+  })
+
+  test('later on Sunday morning (9:30 AM) a bakery gets 10:30, still before Sunday study', () => {
+    const [top] = suggestTimes({
+      now: sundayMorning,
+      commitments: myWeekCommitments,
+      plans: [],
+      type: 'Bakery',
+    })
+    assert.equal(`${top.label} · ${top.reason}`, 'Today 10:30 AM · free until 1 PM')
   })
 })
 

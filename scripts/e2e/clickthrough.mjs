@@ -8,8 +8,9 @@
 // Google Chrome), E2E_SCREENSHOTS (default test-results/e2e).
 // /api/analyze-reel is mocked, so no screenshot is sent to Anthropic.
 //
-// Times come from the free-time engine and the seed week: the demo clock starts at
-// Sun, Nov 15, 9:30 AM; Mon has gym 8–9 and ML 10–11:30, Tue library 2–6 PM.
+// Times come from the free-time engine and the seed week (src/lib/my-week.ts): the demo
+// clock starts at Sun, Nov 15, 7 AM; Sun has study 1–4 PM, Mon office 9–1 and a lecture
+// 4–6:45 PM, Tue a lecture 9:30–12:30, Thu office 1–5 PM.
 import { mkdir, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { chromium } from 'playwright-core'
@@ -28,9 +29,9 @@ const analysis = (hours = '8 AM–5 PM') => ({
 })
 // The three suggestions for the seed week at the start of the demo.
 const seedSuggestions = [
-  'Today 10:30 AM · free until 10 PM',
-  'Tomorrow 11:30 AM · free until 10 PM',
-  'Tue 8 AM · free until 2 PM',
+  'Today 8 AM · free until 1 PM',
+  'Tomorrow 1 PM · free until 4 PM',
+  'Tue 8 AM · free until 9:30 AM',
 ]
 
 let failures = 0
@@ -172,7 +173,7 @@ async function newPage({ clipboard = true, hours } = {}) {
   await page.getByRole('button', { name: /Tue 8 AM/ }).click()
   check(
     'hint spells out the choice',
-    (await text(page, '.when-hint')) === 'Tue, Nov 17, 8 AM · free until 2 PM',
+    (await text(page, '.when-hint')) === 'Tue, Nov 17, 8 AM · free until 9:30 AM',
     await text(page, '.when-hint'),
   )
   await page.getByRole('button', { name: 'Save the plan' }).click()
@@ -188,7 +189,7 @@ async function newPage({ clipboard = true, hours } = {}) {
     'plan saved into the free window',
     savedNow?.title === 'Saved reel' &&
       savedNow?.when === '2026-11-17T08:00' &&
-      savedNow?.freeUntil === '14:00',
+      savedNow?.freeUntil === '09:30',
     JSON.stringify({ when: savedNow?.when, freeUntil: savedNow?.freeUntil }),
   )
   await snap(page, 'details-step')
@@ -243,7 +244,7 @@ async function newPage({ clipboard = true, hours } = {}) {
   check(
     'notification body',
     (await text(page, '.notification p')) ===
-      'You saved this Sunday · Mission · you’re free until 2 PM',
+      'You saved this Sunday · Mission · you’re free until 9:30 AM',
     await text(page, '.notification p'),
   )
   await snap(page, 'notification-detailed')
@@ -290,8 +291,8 @@ async function newPage({ clipboard = true, hours } = {}) {
 {
   console.log('\n== Clashing details (Move / Keep my time)')
   const { context, page, errors } = await newPage({ hours: '8 AM–12 PM' })
-  // Monday 11:30 + 90 minutes runs past a noon closing.
-  await saveViaLink(page, /Tomorrow 11:30 AM/)
+  // Monday 1 PM is after a noon closing.
+  await saveViaLink(page, /Tomorrow 1 PM/)
   await addScreenshot(page)
   await page.getByRole('button', { name: 'Save details' }).click()
   check(
@@ -301,7 +302,7 @@ async function newPage({ clipboard = true, hours } = {}) {
   )
   check(
     'offers the best fitting time',
-    (await text(page, '.reschedule-question')) === 'Move to Today 10:30 AM?',
+    (await text(page, '.reschedule-question')) === 'Move to Today 8 AM?',
     await text(page, '.reschedule-question'),
   )
   await snap(page, 'reschedule-prompt')
@@ -310,12 +311,12 @@ async function newPage({ clipboard = true, hours } = {}) {
   check(
     'Home says where it moved',
     (await text(page, '.saved-note')) ===
-      'Moved Tartine Manufactory to Sun, Nov 15, 10:30 AM. I’ll check in at 10 AM.',
+      'Moved Tartine Manufactory to Sun, Nov 15, 8 AM. I’ll check in at 7:30 AM.',
     await text(page, '.saved-note'),
   )
 
   // Same again, but keep the time.
-  await saveViaLink(page, /Tomorrow 11:30 AM/)
+  await saveViaLink(page, /Tomorrow 1 PM/)
   await addScreenshot(page)
   await page.getByRole('button', { name: 'Save details' }).click()
   check(
@@ -325,7 +326,7 @@ async function newPage({ clipboard = true, hours } = {}) {
   await page.getByRole('button', { name: 'Keep my time' }).click()
   check('"Keep my time" returns to Home', await onHome(page))
   const kept = await lastPlan(page)
-  check('time kept', kept.when === '2026-11-16T11:30', kept.when)
+  check('time kept', kept.when === '2026-11-16T13:00', kept.when)
   check('no page errors', errors.length === 0, errors.join(' | '))
   await context.close()
 }
@@ -346,16 +347,16 @@ async function newPage({ clipboard = true, hours } = {}) {
   await page.getByRole('button', { name: 'This weekend' }).click()
   check(
     'This weekend on a Sunday is today',
-    (await text(page, '.when-hint')) === 'Sun, Nov 15, 10:30 AM · free until 10 PM',
+    (await text(page, '.when-hint')) === 'Sun, Nov 15, 8 AM · free until 1 PM',
     await text(page, '.when-hint'),
   )
-  await page.getByRole('button', { name: /Today 10:30 AM/ }).click()
+  await page.getByRole('button', { name: /Today 8 AM/ }).click()
   await snap(page, 'when-screen-shared')
   await page.getByRole('button', { name: 'Save the plan' }).click()
   check(
     'save confirmation',
     (await text(page, '.saved-note')) ===
-      'Saved for Sun, Nov 15, 10:30 AM. I’ll check in at 10 AM.',
+      'Saved for Sun, Nov 15, 8 AM. I’ll check in at 7:30 AM.',
     await text(page, '.saved-note'),
   )
   check(
@@ -364,7 +365,7 @@ async function newPage({ clipboard = true, hours } = {}) {
   )
   await page.getByRole('button', { name: 'Skip for now' }).click()
   check('"Skip for now" returns to Home (not the moment card)', await onHome(page))
-  await setClock(page, '2026-11-15T10:10')
+  await setClock(page, '2026-11-15T07:40')
   check(
     'notification title (no details)',
     (await text(page, '.notification h2')) === 'Saved reel this morning?',
@@ -372,7 +373,7 @@ async function newPage({ clipboard = true, hours } = {}) {
   )
   check(
     'notification body leaves out unknown area',
-    (await text(page, '.notification p')) === 'You saved this today · you’re free until 10 PM',
+    (await text(page, '.notification p')) === 'You saved this today · you’re free until 1 PM',
     await text(page, '.notification p'),
   )
   await snap(page, 'notification-undetailed')
@@ -381,7 +382,7 @@ async function newPage({ clipboard = true, hours } = {}) {
     'moment placeholder links to reel',
     (await page.locator('a.moment-image.no-image').getAttribute('href')) === reel,
   )
-  check('moment shows FREE UNTIL 10 PM', (await text(page, '.moment-meta')).includes('10 PM'))
+  check('moment shows FREE UNTIL 1 PM', (await text(page, '.moment-meta')).includes('1 PM'))
   await page.getByRole('button', { name: 'Close' }).click()
   const row = page.locator('.plan-row', { hasText: 'Saved reel' })
   check('home row with link icon', (await row.locator('.plan-placeholder').count()) === 1)
@@ -473,8 +474,8 @@ async function newPage({ clipboard = true, hours } = {}) {
   check('moment WHEN before push', (await momentWhen(page)) === 'Thu, Nov 19, 6 PM')
   await page.getByRole('button', { name: 'Next week' }).click()
   const row = await homeRowTime(page, 'SFMOMA student night')
-  // Event → evenings; Thu Dec 17 is free after the 2–6 PM library shift.
-  check('pushed a week past now, into a free evening', row === 'Thu, Dec 17, 6 PM', row)
+  // Event → evenings; Thu Dec 17 is free after the 1–5 PM office shift.
+  check('pushed a week past now, into a free evening', row === 'Thu, Dec 17, 5 PM', row)
   await page.locator('.plan-row', { hasText: 'SFMOMA student night' }).click()
   check('moment card matches Home', (await momentWhen(page)) === row)
   check('no page errors', errors.length === 0, errors.join(' | '))

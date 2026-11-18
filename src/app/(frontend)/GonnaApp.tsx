@@ -18,6 +18,7 @@ import {
   type Suggestion,
   type TimeClash,
 } from '@/lib/free-time'
+import { myWeekCommitments } from '@/lib/my-week'
 import { describeReelLink, parseReelLink } from '@/lib/reel-link'
 
 const bakeryImage =
@@ -33,7 +34,7 @@ type Commitment = {
   days: number[]
   start: string
   end: string
-  kind: 'class' | 'work' | 'gym'
+  kind: 'class' | 'work' | 'gym' | 'study' | 'other'
 }
 
 type PlanOutcome = 'planned' | 'went' | 'not-this-time' | 'released'
@@ -177,26 +178,12 @@ async function makeScreenshotThumbnail(file: File): Promise<string> {
   }
 }
 
-const seedCommitments: Commitment[] = [
-  { id: 'ml', title: 'ML class', days: [1, 3], start: '10:00', end: '11:30', kind: 'class' },
-  {
-    id: 'library',
-    title: 'Library shift',
-    days: [2, 4],
-    start: '14:00',
-    end: '18:00',
-    kind: 'work',
-  },
-  { id: 'gym', title: 'Gym', days: [1, 3, 5], start: '08:00', end: '09:00', kind: 'gym' },
-  {
-    id: 'saturday-work',
-    title: 'Work',
-    days: [6],
-    start: '13:00',
-    end: '18:00',
-    kind: 'work',
-  },
-]
+// The seed week is a real one (src/lib/my-week.ts), shared with the free-time tests.
+const seedCommitments: Commitment[] = myWeekCommitments.map(({ type, ...item }, index) => ({
+  ...item,
+  id: `week-${index}`,
+  kind: type === 'shift' ? 'work' : type,
+}))
 
 const seedPlans: Plan[] = [
   {
@@ -218,7 +205,7 @@ const seedPlans: Plan[] = [
     type: 'Outdoors',
     area: 'Inner Sunset',
     detail: 'Historic trail loop · Allow 2 hours',
-    when: '2026-11-21T09:00',
+    when: '2026-11-21T14:30',
     pushCount: 1,
     outcome: 'planned',
     image: trailImage,
@@ -228,7 +215,7 @@ const seedPlans: Plan[] = [
 ]
 
 const seedStats: Stats = { resolved: 9, went: 6, released: 3 }
-const seedNow = '2026-11-15T09:30'
+const seedNow = '2026-11-15T07:00'
 
 function useStoredState<T>(key: string, initialValue: T, migrate?: (saved: T) => T) {
   const [value, setValue] = useState<T>(initialValue)
