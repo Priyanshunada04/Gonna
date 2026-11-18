@@ -22,6 +22,7 @@ import {
   type TimeClash,
 } from '@/lib/free-time'
 import { myWeekCommitments } from '@/lib/my-week'
+import { asksStillWant, findCheckInPlan, monthStats } from '@/lib/outcomes'
 import {
   applyWeekReply,
   checkWeekReply,
@@ -32,8 +33,6 @@ import {
 } from '@/lib/parse-week'
 import { describeReelLink, parseReelLink } from '@/lib/reel-link'
 
-const bakeryImage =
-  'https://images.unsplash.com/photo-1548538931-b47653628cdc?crop=entropy&cs=tinysrgb&fit=crop&fm=jpg&q=85&w=1200'
 const museumImage =
   'https://images.unsplash.com/photo-1784588546615-23063accd909?crop=entropy&cs=tinysrgb&fit=crop&fm=jpg&q=82&w=500'
 const trailImage =
@@ -71,9 +70,12 @@ type Plan = {
   freeUntil?: string
   // Opening hours as read from the screenshot ("8 AM–5 PM"), for fitting times.
   hours?: string
+  // Demo-clock time the outcome was recorded; Home's "This month" counts these.
+  resolvedAt?: string
+  // pushCount when "Keep" was tapped on "Still want this?"; it asks again after a push.
+  keptAtPush?: number
 }
 
-type Stats = { resolved: number; went: number; released: number }
 export type View =
   | 'home'
   | 'week'
@@ -230,7 +232,6 @@ const seedPlans: Plan[] = [
   },
 ]
 
-const seedStats: Stats = { resolved: 9, went: 6, released: 3 }
 const seedNow = '2026-11-15T07:00'
 
 function useStoredState<T>(key: string, initialValue: T, migrate?: (saved: T) => T) {
@@ -261,10 +262,15 @@ function useStoredState<T>(key: string, initialValue: T, migrate?: (saved: T) =>
   return [value, setValue] as const
 }
 
-// Plans saved before thumbnails existed carry this stock photo; show the link icon instead.
-const legacyStockImage = bakeryImage
+// A plan's picture is its own screenshot thumbnail (a data: URL) or a seed plan's photo.
+// Plans saved before thumbnails existed carry a stock photo instead; show the link icon.
+const seedImages = new Set([museumImage, trailImage])
 const migratePlans = (plans: Plan[]) =>
-  plans.map((plan) => (plan.image === legacyStockImage ? { ...plan, image: '' } : plan))
+  plans.map((plan) =>
+    !plan.image || plan.image.startsWith('data:image/') || seedImages.has(plan.image)
+      ? plan
+      : { ...plan, image: '' },
+  )
 
 const parseLocal = (value: string) => new Date(`${value}:00`)
 const formatTime = (value: string | Date) =>
@@ -686,14 +692,12 @@ function PlanRow({
 function HomeScreen({
   now,
   plans,
-  stats,
   openPlan,
   navigate,
   movedPlan,
 }: {
   now: string
   plans: Plan[]
-  stats: Stats
   openPlan: (id: string) => void
   navigate: (view: View) => void
   // Set right after "Next week", so the new date isn't a silent change.
@@ -705,6 +709,8 @@ function HomeScreen({
     .sort((a, b) => a.when.localeCompare(b.when))
   // No date: no check-in, no notification. They wait here until given a time.
   const somedayPlans = planned.filter((plan) => !plan.when)
+  // Only real outcomes recorded this month (by the demo clock). Nothing seeded.
+  const stats = monthStats(plans, now)
   const hour = parseLocal(now).getHours()
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
   return (
@@ -1469,32 +1475,74 @@ function MomentScreen({
   )
 }
 
-function CheckInScreen({ goTo }: { goTo: (screen: number) => void }) {
+// The plan's own screenshot thumbnail, or the link icon (linking to the reel) when there's
+// none. Never a stock photo.
+function PlanPicture({
+  plan,
+  className,
+  label,
+}: {
+  plan: Plan
+  className: string
+  label: ReactNode
+}) {
+  return plan.image ? (
+    <div className={className}>
+      <Image src={plan.image} alt={plan.title} fill sizes="350px" unoptimized />
+      <span>{label}</span>
+    </div>
+  ) : (
+    <a
+      className={`${className} no-image`}
+      href={reelHref(plan)}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label="Watch the reel again"
+    >
+      <Icon name="link" size={30} />
+      <span>{label}</span>
+    </a>
+  )
+}
+
+// "the plan from that reel" until it has a real name.
+const planName = (plan: Plan) =>
+  plan.title === savedPlaceholderTitle ? 'the plan from that reel' : plan.title
+
+// "Did you make it?": at 8 PM on a plan's day when no outcome was recorded (findCheckInPlan).
+function CheckInScreen({
+  now,
+  plan,
+  onAnswer,
+  onAvatar,
+}: {
+  now: string
+  plan: Plan & { when: string }
+  onAnswer: (outcome: 'went' | 'not-this-time') => void
+  onAvatar: () => void
+}) {
   return (
     <div className="screen">
-      <StatusBar now="2026-11-15T20:42" />
-      <Header />
+      <StatusBar now={now} />
+      <Header onAvatar={onAvatar} />
       <main className="content centered-content">
-        <div className="checkin-image">
-          <Image
-            src={bakeryImage}
-            alt="Butter and Crumble pastries"
-            fill
-            sizes="350px"
-            unoptimized
-          />
-          <span>
-            <Icon name="check" size={16} /> Planned for this morning
-          </span>
-        </div>
+        <PlanPicture
+          plan={plan}
+          className="checkin-image"
+          label={
+            <>
+              <Icon name="check" size={16} /> Planned for this {partOfDay(plan.when)}
+            </>
+          }
+        />
         <div className="checkin-copy">
           <span className="step-label">QUICK CHECK-IN</span>
-          <h1>Did you make it to Butter and Crumble?</h1>
+          <h1>Did you make it to {planName(plan)}?</h1>
           <p>No guilt either way. This helps Gonna know what to bring back.</p>
         </div>
         <div className="choice-stack">
-          <PrimaryButton onClick={() => goTo(2)}>Yes</PrimaryButton>
-          <button className="outline-btn" onClick={() => goTo(2)}>
+          <PrimaryButton onClick={() => onAnswer('went')}>Yes</PrimaryButton>
+          <button className="outline-btn" onClick={() => onAnswer('not-this-time')}>
             Not this time
           </button>
         </div>
@@ -1503,31 +1551,58 @@ function CheckInScreen({ goTo }: { goTo: (screen: number) => void }) {
   )
 }
 
-function StillWantScreen({ goTo }: { goTo: (screen: number) => void }) {
+// "Still want this?": on the moment card once a plan has been pushed 3 times (asksStillWant).
+// Keep and Let it go carry equal weight.
+function StillWantScreen({
+  now,
+  plan,
+  cleared,
+  onKeep,
+  onLetGo,
+  onAvatar,
+}: {
+  now: string
+  plan: Plan
+  cleared: number // plans let go this month
+  onKeep: () => void
+  onLetGo: () => void
+  onAvatar: () => void
+}) {
+  const since = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric' }).format(
+    parseLocal(plan.savedAt),
+  )
+  const name = plan.title === savedPlaceholderTitle ? 'This reel' : plan.title
   return (
     <div className="screen">
-      <StatusBar />
-      <Header />
+      <StatusBar now={now} />
+      <Header onAvatar={onAvatar} />
       <main className="content centered-content still-content">
-        <div className="still-photo">
-          <Image src={bakeryImage} alt="Butter and Crumble reel" fill sizes="350px" unoptimized />
-          <span>Moved 3 times</span>
-        </div>
+        <PlanPicture plan={plan} className="still-photo" label={`Moved ${plan.pushCount} times`} />
         <div className="checkin-copy">
           <span className="step-label">A SMALL RESET</span>
-          <h1>You’ve moved this 3 times. Still want it?</h1>
-          <p>Butter and Crumble has been waiting in your plans since November 2.</p>
+          <h1>You’ve moved this {plan.pushCount} times. Still want it?</h1>
+          <p>
+            {name} has been waiting in your plans since {since}.
+          </p>
         </div>
         <div className="equal-actions">
-          <button className="outline-btn" onClick={() => goTo(2)}>
+          <button className="outline-btn" onClick={onKeep}>
             Keep
           </button>
-          <button className="outline-btn" onClick={() => goTo(2)}>
+          <button className="outline-btn" onClick={onLetGo}>
             Let it go
           </button>
         </div>
         <div className="gentle-note">
-          Letting go is fine. <b>4 plans cleared this month.</b>
+          Letting go is fine.
+          {cleared > 0 && (
+            <>
+              {' '}
+              <b>
+                {cleared} {cleared === 1 ? 'plan' : 'plans'} cleared this month.
+              </b>
+            </>
+          )}
         </div>
       </main>
     </div>
@@ -2149,7 +2224,6 @@ function App({
   const [weekMovedPlanId, setWeekMovedPlanId] = useState<string | null>(null)
   const [commitments, setCommitments] = useStoredState('gonna.commitments', seedCommitments)
   const [plans, setPlans] = useStoredState('gonna.plans', seedPlans, migratePlans)
-  const [stats, setStats] = useStoredState('gonna.stats', seedStats)
   const [now, setNow] = useStoredState('gonna.now', seedNow)
   const [selectedPlanId, setSelectedPlanId] = useState(seedPlans[0].id)
   const [extraction, setExtraction] = useState<ReelExtraction>(emptyExtraction)
@@ -2293,14 +2367,26 @@ function App({
     setWeekClashes((queue) => queue.filter(({ planId }) => planId !== plan.id))
   }
 
+  // Records an outcome and when (for Home's "This month"). Returns the updated plans.
+  const recordOutcome = (id: string, outcome: PlanOutcome) => {
+    const next = plans.map((plan) =>
+      plan.id === id ? { ...plan, outcome, resolvedAt: now } : plan,
+    )
+    setPlans(next)
+    return next
+  }
+
+  // Going / Not anymore on the moment card, and Let it go on "Still want this?".
   const resolvePlan = (outcome: PlanOutcome) => {
-    setPlans(plans.map((plan) => (plan.id === selectedPlan.id ? { ...plan, outcome } : plan)))
-    if (outcome === 'went') {
-      setStats({ ...stats, resolved: stats.resolved + 1, went: stats.went + 1 })
-    } else if (outcome === 'released') {
-      setStats({ ...stats, resolved: stats.resolved + 1, released: stats.released + 1 })
-    }
+    recordOutcome(selectedPlan.id, outcome)
     setView('home')
+  }
+
+  // "Did you make it?": record it, then ask about the day's next plan, if any.
+  const answerCheckIn = (outcome: 'went' | 'not-this-time') => {
+    const next = findCheckInPlan(recordOutcome(selectedPlan.id, outcome), now)
+    if (next) setSelectedPlanId(next.id)
+    else setView('home')
   }
 
   // "Next week": the first free window that fits the plan, at least 7 days after its time or
@@ -2332,14 +2418,19 @@ function App({
     setView('home')
   }
 
-  // Moving the demo clock into a plan's check-in window is what brings up the notification.
+  // Moving the demo clock into a plan's check-in window is what brings up the notification;
+  // to 8 PM or later on a plan's day, "Did you make it?".
   const setDemoNow = (value: string) => {
     setNow(value)
     const due = findDuePlan(plans, value)
+    const checkIn = due ? undefined : findCheckInPlan(plans, value)
     if (due) {
       setSelectedPlanId(due.id)
       setView('lock')
-    } else if (view === 'lock') {
+    } else if (checkIn) {
+      setSelectedPlanId(checkIn.id)
+      setView('checkin')
+    } else if (view === 'lock' || view === 'checkin') {
       setView('home')
     }
   }
@@ -2347,7 +2438,6 @@ function App({
   const resetDemo = () => {
     setCommitments(seedCommitments)
     setPlans(seedPlans)
-    setStats(seedStats)
     setNow(seedNow)
     setSelectedPlanId(seedPlans[0].id)
     setDetailsPlanId(null)
@@ -2460,7 +2550,28 @@ function App({
         return (
           <LockScreen navigate={setView} now={now} plan={selectedPlan} commitments={commitments} />
         )
+      case 'checkin':
+        if (selectedPlan.outcome !== 'planned' || !selectedPlan.when) break
+        return (
+          <CheckInScreen
+            now={now}
+            plan={{ ...selectedPlan, when: selectedPlan.when }}
+            onAnswer={answerCheckIn}
+            onAvatar={() => setView('week')}
+          />
+        )
       case 'moment':
+        if (asksStillWant(selectedPlan))
+          return (
+            <StillWantScreen
+              now={now}
+              plan={selectedPlan}
+              cleared={monthStats(plans, now).cleared}
+              onKeep={() => updatePlan(selectedPlan.id, { keptAtPush: selectedPlan.pushCount })}
+              onLetGo={() => resolvePlan('released')}
+              onAvatar={() => setView('week')}
+            />
+          )
         return (
           <MomentScreen
             plan={selectedPlan}
@@ -2476,7 +2587,6 @@ function App({
       <HomeScreen
         now={now}
         plans={plans}
-        stats={stats}
         openPlan={openPlan}
         navigate={setView}
         movedPlan={plans.find(({ id }) => id === movedPlanId)}

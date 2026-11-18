@@ -18,6 +18,8 @@ and Supabase have been removed. There is no database: app state lives in the bro
 - `src/lib/my-week.ts` – a real week: the raw text, its commitments (the demo's seed week),
   the one clarifying question expected from parse-week and a reply in parse-week's shape.
   Shared by the app and the tests; changing it changes the e2e expectations.
+- `src/lib/outcomes.ts` – when to ask "Did you make it?" and "Still want this?", and Home's
+  "This month" numbers (see Outcomes below). Pure; unit-tested.
 - `src/lib/parse-week.ts` – parse-week's prompt, JSON schema and checks, and applying a reply
   to a week (see My week below). Pure; shared by the route, the app and the tests.
 - `src/app/api/analyze-reel/route.ts` – `POST /api/analyze-reel`.
@@ -87,6 +89,23 @@ The demo clock starts on Sun, Nov 15, 7 AM (a bakery's top pick is "Today 8 AM �
 - After any week change, `findNewClashes` lists upcoming plans that now run into a commitment
   they didn't before. My week asks about each: "[Plan] clashes with [commitment]. Move to
   [best window]?" with Move / Keep it. Plans only move on Move; a kept clash isn't asked again.
+
+## Outcomes
+
+Every number and prompt comes from real plans; nothing is seeded. An outcome (`went`,
+`not-this-time`, `released`) is stored with `resolvedAt`, the demo-clock time it was recorded.
+
+- "Did you make it?" appears when the demo clock is set to 8 PM or later on a plan's day
+  (and past the plan's own time) while it has no outcome. Yes records `went`, Not this time
+  `not-this-time`; then it asks about the day's next plan, if any, or returns Home.
+- "Still want this?" replaces the moment card once a plan has been pushed 3 times. Keep
+  (equal weight with Let it go) quiets it until the next push (`keptAtPush`); Let it go
+  records `released`, which takes it off Home and counts it as resolved.
+- Home: "This month: X resolved · Y went" counts outcomes recorded in the demo clock's
+  month. "Letting go is fine. N plans cleared this month." counts `released` (Let it go and
+  Not anymore), and leaves out the count when it's 0.
+- Pictures are only the plan's own screenshot thumbnail, a seed plan's photo, or the link
+  icon. There is no stock photo; stored plans with any other image show the link icon.
 
 ## Reel analysis
 
