@@ -4,8 +4,11 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import {
   addMinutes,
+  appliesOn,
   findFreeWindows,
+  findNewClashes,
   findTimeClash,
+  formatPlanDate,
   formatPlanDateTime,
   formatShortTime,
   nextWeekTime,
@@ -440,5 +443,106 @@ describe('formatting', () => {
   test('plan date and time', () => {
     assert.equal(formatPlanDateTime('2026-11-21T16:00'), 'Sat, Nov 21, 4 PM')
     assert.equal(formatPlanDateTime('2026-11-17T11:30'), 'Tue, Nov 17, 11:30 AM')
+  })
+})
+
+describe('one-off and skipped dates', () => {
+  const gym = { days: [1, 3], start: '08:00', end: '09:00', skip: ['2026-11-18'] }
+  const midterm = { days: [4], start: '14:00', end: '16:00', date: '2026-11-19' }
+
+  test('appliesOn', () => {
+    assert.equal(appliesOn(gym, '2026-11-16'), true) // Mon
+    assert.equal(appliesOn(gym, '2026-11-18'), false) // Wed, skipped
+    assert.equal(appliesOn(gym, '2026-11-25'), true) // the Wed after
+    assert.equal(appliesOn(midterm, '2026-11-19'), true)
+    assert.equal(appliesOn(midterm, '2026-11-26'), false) // a one-off doesn't repeat
+  })
+
+  test('free windows honour them', () => {
+    const options = { now: '2026-11-16T00:00', commitments: [gym, midterm], plans: [], days: 14 }
+    assert.deepEqual(windowsOn('2026-11-18', options), ['08:00–22:00'])
+    assert.deepEqual(windowsOn('2026-11-25', options), ['09:00–22:00'])
+    assert.deepEqual(windowsOn('2026-11-19', options), ['08:00–14:00', '16:00–22:00'])
+    assert.deepEqual(windowsOn('2026-11-26', options), ['08:00–22:00'])
+  })
+
+  test('formatPlanDate', () => {
+    assert.equal(formatPlanDate('2026-11-19'), 'Thu, Nov 19')
+  })
+})
+
+describe('findNewClashes', () => {
+  const now = '2026-11-15T07:00'
+  const thursdayEvening = {
+    id: 'sfmoma',
+    when: '2026-11-19T18:00',
+    outcome: 'planned',
+    type: 'Event',
+  }
+  const saturdayHike = {
+    id: 'sutro',
+    when: '2026-11-21T14:30',
+    outcome: 'planned',
+    type: 'Outdoors',
+  }
+  const plans = [saturdayHike, thursdayEvening]
+  const office = { title: 'Office', days: [4], start: '13:00', end: '17:00' }
+  const midterm = { title: 'Midterm', days: [4], start: '17:00', end: '19:00', date: '2026-11-19' }
+
+  test('a plan the new week runs into, with the commitment it hits', () => {
+    const clashes = findNewClashes({ now, before: [office], after: [office, midterm], plans })
+    assert.deepEqual(
+      clashes.map(({ plan, commitment }) => [plan.id, commitment.title]),
+      [['sfmoma', 'Midterm']],
+    )
+  })
+
+  test('touching end to start is not a clash; 90 minutes (4 hours for trips) is', () => {
+    const before: (typeof office)[] = []
+    const endsAtSix = { title: 'Class', days: [4], start: '16:00', end: '18:00' }
+    assert.equal(findNewClashes({ now, before, after: [endsAtSix], plans }).length, 0)
+    const startsAt730 = { title: 'Class', days: [4], start: '19:15', end: '20:00' }
+    assert.equal(findNewClashes({ now, before, after: [startsAt730], plans }).length, 1)
+    const trip = { id: 'trip', when: '2026-11-21T09:00', outcome: 'planned', type: 'Trip' }
+    const afternoon = { title: 'Work', days: [6], start: '12:30', end: '17:00' }
+    assert.equal(findNewClashes({ now, before, after: [afternoon], plans: [trip] }).length, 1)
+  })
+
+  test('a clash that was already there is not asked about again', () => {
+    const work = { title: 'Work', days: [6], start: '14:00', end: '18:00' }
+    // Kept once: the same clash in the next week change isn't reported.
+    assert.equal(findNewClashes({ now, before: [work], after: [work], plans }).length, 0)
+    // Even when the week was rewritten with new ids.
+    const rewritten = [{ ...work, id: 'other-id' }]
+    assert.equal(findNewClashes({ now, before: [work], after: rewritten, plans }).length, 0)
+  })
+
+  test('skips past, resolved and Someday plans; a skipped date frees the plan', () => {
+    const after = [office, midterm]
+    const past = { ...thursdayEvening, id: 'past' }
+    assert.equal(
+      findNewClashes({ now: '2026-11-20T09:00', before: [], after, plans: [past] }).length,
+      0,
+    )
+    const went = { ...thursdayEvening, outcome: 'went' }
+    const someday = { ...thursdayEvening, when: null }
+    assert.equal(findNewClashes({ now, before: [], after, plans: [went, someday] }).length, 0)
+    const lectureSkipped = {
+      title: 'Lecture',
+      days: [4],
+      start: '17:30',
+      end: '19:00',
+      skip: ['2026-11-19'],
+    }
+    assert.equal(findNewClashes({ now, before: [], after: [lectureSkipped], plans }).length, 0)
+  })
+
+  test('soonest first', () => {
+    const everyEvening = { title: 'Shift', days: [4, 6], start: '14:00', end: '22:00' }
+    const clashes = findNewClashes({ now, before: [], after: [everyEvening], plans })
+    assert.deepEqual(
+      clashes.map(({ plan }) => plan.id),
+      ['sfmoma', 'sutro'],
+    )
   })
 })

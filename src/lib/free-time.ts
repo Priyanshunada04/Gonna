@@ -6,7 +6,15 @@
 // datetimes "YYYY-MM-DDTHH:MM", times "HH:MM". Calendar maths runs on UTC dates and
 // minutes past midnight, so daylight-saving changes can't shift anything.
 
-export type CommitmentLike = { days: number[]; start: string; end: string }
+// A commitment repeats on `days` every week, except on its `skip` dates. With a `date` it's
+// a one-off: it happens on that date only (and `days` is just that date's weekday).
+export type CommitmentLike = {
+  days: number[]
+  start: string
+  end: string
+  date?: string
+  skip?: string[]
+}
 export type PlanLike = { when: string | null; outcome: string; type?: string }
 export type OpenHours = { open: number; close: number } // minutes past midnight
 export type FreeWindow = { start: string; end: string } // datetimes, same day
@@ -85,13 +93,15 @@ export function formatShortTime(time: number | string) {
   return `${hours12}${minutes ? `:${pad(minutes)}` : ''} ${hours24 < 12 ? 'AM' : 'PM'}`
 }
 
+// "Thu, Nov 19"
+export function formatPlanDate(date: string) {
+  const [, month, day] = date.split('-').map(Number)
+  return `${weekdayNames[weekdayOf(date)]}, ${monthNames[month - 1]} ${day}`
+}
+
 // "Sat, Nov 21, 4 PM" / "Tue, Nov 17, 11:30 AM"
 export function formatPlanDateTime(datetime: string) {
-  const date = datePart(datetime)
-  const [, month, day] = date.split('-').map(Number)
-  return `${weekdayNames[weekdayOf(date)]}, ${monthNames[month - 1]} ${day}, ${formatShortTime(
-    datetime.slice(11, 16),
-  )}`
+  return `${formatPlanDate(datePart(datetime))}, ${formatShortTime(datetime.slice(11, 16))}`
 }
 
 // Chip label relative to now: "Today 4 PM", "Tomorrow 9 AM", "Sat 9 AM", "Nov 28, 9 AM".
@@ -190,10 +200,16 @@ export function parseOpenHours(text?: string | null): OpenHours | null {
 
 type Interval = [number, number]
 
+// Whether a commitment happens on a date: a one-off on its date, a repeating one on its
+// weekdays unless that date is skipped.
+export function appliesOn(item: CommitmentLike, date: string) {
+  if (item.date) return item.date === date
+  return item.days.includes(weekdayOf(date)) && !item.skip?.includes(date)
+}
+
 function busyIntervals(date: string, commitments: CommitmentLike[], plans: PlanLike[]) {
-  const weekday = weekdayOf(date)
   const busy: Interval[] = commitments
-    .filter((item) => item.days.includes(weekday))
+    .filter((item) => appliesOn(item, date))
     .map((item) => [minutesOf(item.start), minutesOf(item.end)])
   for (const plan of plans) {
     if (plan.outcome !== 'planned' || !plan.when || datePart(plan.when) !== date) continue
@@ -395,4 +411,43 @@ export function findTimeClash({
   const busy = busyIntervals(datePart(when), commitments, plans)
   if (busy.some(([lo, hi]) => start < hi && end > lo)) return { kind: 'busy' }
   return null
+}
+
+// ---------- Week changes
+
+// The commitments a plan's time runs into.
+function overlapping<C extends CommitmentLike>(plan: PlanLike & { when: string }, week: C[]) {
+  const date = datePart(plan.when)
+  const start = minutesOf(plan.when.slice(11, 16))
+  const end = start + planMinutes(plan.type)
+  return week.filter(
+    (item) => appliesOn(item, date) && minutesOf(item.start) < end && minutesOf(item.end) > start,
+  )
+}
+
+// After a week change: the upcoming planned plans that now run into a commitment they didn't
+// run into before, soonest first, each with the first new commitment it hits. A clash that
+// was already there (say, one you chose to keep) isn't reported again. Commitments are
+// compared by title and time, since a rewritten week gets new ids.
+export function findNewClashes<P extends PlanLike, C extends CommitmentLike & { title: string }>({
+  now,
+  before,
+  after,
+  plans,
+}: {
+  now: string
+  before: C[]
+  after: C[]
+  plans: P[]
+}) {
+  const key = (item: C) => `${item.title}|${item.start}|${item.end}`
+  const clashes: { plan: P; commitment: C }[] = []
+  for (const plan of plans) {
+    if (plan.outcome !== 'planned' || !plan.when || plan.when < now) continue
+    const timed = plan as P & { when: string }
+    const already = new Set(overlapping(timed, before).map(key))
+    const commitment = overlapping(timed, after).find((item) => !already.has(key(item)))
+    if (commitment) clashes.push({ plan, commitment })
+  }
+  return clashes.sort((a, b) => (a.plan.when ?? '').localeCompare(b.plan.when ?? ''))
 }

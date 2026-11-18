@@ -15,10 +15,14 @@ and Supabase have been removed. There is no database: app state lives in the bro
 - `src/lib/reel-link.ts` – `parseReelLink` (http(s)-only link check shared by `/save?u=` and
   the in-app link field) and `describeReelLink`.
 - `src/lib/free-time.ts` – the free-time engine (see Free time below).
-- `src/lib/my-week.ts` – a real week: the raw text, its commitments (the demo's seed week)
-  and the one clarifying question expected from parse-week. Shared by the app and the tests;
-  changing it changes the e2e expectations.
-- `src/app/api/analyze-reel/route.ts` – `POST /api/analyze-reel`, the only server code.
+- `src/lib/my-week.ts` – a real week: the raw text, its commitments (the demo's seed week),
+  the one clarifying question expected from parse-week and a reply in parse-week's shape.
+  Shared by the app and the tests; changing it changes the e2e expectations.
+- `src/lib/parse-week.ts` – parse-week's prompt, JSON schema and checks, and applying a reply
+  to a week (see My week below). Pure; shared by the route, the app and the tests.
+- `src/app/api/analyze-reel/route.ts` – `POST /api/analyze-reel`.
+- `src/app/api/parse-week/route.ts` – `POST /api/parse-week`. These two routes are the only
+  server code.
 - `src/lib/make-site-settings.ts`, `src/lib/make-custom-code.tsx` – read
   `.figma/make/site.json` for title/meta/custom scripts (currently empty).
 - `.figma/` – Figma Make tooling, kept for re-import. Vercel ignores it; don't delete it
@@ -54,6 +58,35 @@ past midnight, so it's timezone- and DST-proof. Times always show AM/PM ("free u
   Move / Keep my time. No prompt when the time fits.
 - "Next week" moves a plan to the first fitting window at least 7 days after the later of its
   time and now (same time a week on if nothing fits), and Home says where it moved.
+- Commitments repeat on their `days` every week, except on their `skip` dates; one with a
+  `date` is a one-off on that date only (`appliesOn`).
+
+## My week
+
+The demo clock starts on Sun, Nov 15, 7 AM (a bakery's top pick is "Today 8 AM · free until
+1 PM").
+
+- "Tell me your week, the way you'd say it to a friend": a text box (the phone keyboard's mic
+  works there) plus a mic button with a live transcript, shown only where the browser has
+  speech recognition (checked after load). "Read my week" posts `{ text, today, current }`
+  to `/api/parse-week`; `today` is the demo clock's date and `current` is My week with ids.
+- The route calls Claude like analyze-reel does (`claude-opus-5-5`, `output_config.format`
+  JSON schema, effort medium, server-side refusal fallback) and returns a checked reply:
+  `mode` replace (a whole week in `commitments`) or update (new items in `commitments`, ids in
+  `remove`, edited items in `change`), plus at most one `question` (kind time, label or
+  repeat) with exactly 3 answers, each carrying the change it makes.
+- Never guess times: `checkWeekReply` rejects any time that isn't written in the text (an
+  edited item may keep its own times; an answer's times must be in its label). A vague time
+  comes back empty with a time question. One-off and skipped dates must be within 14 days.
+  The browser runs the same check on the reply. Errors stay generic: `Invalid week.` (400)
+  or `The week could not be read.` (502/503).
+- The result shows on the week grid (drawn from the data, Monday first, 6 AM–10 PM) with the
+  question card; changed rows are highlighted. "Looks right" applies it; a time or
+  this-week-or-every-week question needs an answer first, an unlabeled block can stay "Busy".
+  Remove and "Add a study block today" still work.
+- After any week change, `findNewClashes` lists upcoming plans that now run into a commitment
+  they didn't before. My week asks about each: "[Plan] clashes with [commitment]. Move to
+  [best window]?" with Move / Keep it. Plans only move on Move; a kept clash isn't asked again.
 
 ## Reel analysis
 
@@ -69,12 +102,14 @@ checks); `type.source` quotes the visible evidence.
 Errors are deliberately generic: `Invalid screenshot.` (400) or
 `The screenshot could not be read.` (502/503).
 
-Keep the prompt, schema, checks and error messages stable unless asked to change them.
+Keep the prompts, schemas, checks and error messages (both routes) stable unless asked to
+change them.
 
 ## Secrets
 
-- `ANTHROPIC_API_KEY` is read only in `route.ts` via `process.env`. Never import it into
-  client code, never add it to `next.config.ts` `env`, never prefix it `NEXT_PUBLIC_`.
+- `ANTHROPIC_API_KEY` is read only in the two `route.ts` files via `process.env`. Never
+  import it into client code, never add it to `next.config.ts` `env`, never prefix it
+  `NEXT_PUBLIC_`.
 - Local: put it in `.env.local` (git-ignored). Vercel: Project → Settings → Environment
   Variables.
 
@@ -86,10 +121,13 @@ Use pnpm (`npx pnpm@10` if it isn't installed).
 - `pnpm dev` – http://localhost:3000
 - `pnpm build` – type-checks and builds; run before committing.
 - `pnpm test` – unit tests (`node --test`, Node runs the TypeScript directly).
-- `pnpm test:e2e` – with `pnpm dev` running, clicks through both ways into saving a reel
-  (`scripts/e2e/clickthrough.mjs`) in the installed Google Chrome via `playwright-core`.
-  `/api/analyze-reel` is mocked. Screenshots go to `test-results/e2e/` (git-ignored).
-  Env: `E2E_BASE_URL`, `CHROME_PATH`, `E2E_SCREENSHOTS`.
+- `node scripts/parse-week-live.mjs` – by hand, with `pnpm dev` running and the key set: sends
+  the real week to `/api/parse-week` (a real, billed Claude call) and checks the reply against
+  `my-week.ts`. Not part of `pnpm test`.
+- `pnpm test:e2e` – with `pnpm dev` running, clicks through both ways into saving a reel and
+  My week (`scripts/e2e/clickthrough.mjs`) in the installed Google Chrome via
+  `playwright-core`. `/api/analyze-reel` and `/api/parse-week` are mocked. Screenshots go to
+  `test-results/e2e/` (git-ignored). Env: `E2E_BASE_URL`, `CHROME_PATH`, `E2E_SCREENSHOTS`.
 
 ## Rules
 

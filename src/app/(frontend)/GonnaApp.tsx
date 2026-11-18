@@ -1,11 +1,14 @@
 'use client'
 
 import Image from 'next/image'
-import { useEffect, useState, type ChangeEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import {
   addMinutes,
+  appliesOn,
   datePart,
+  findNewClashes,
   findTimeClash,
+  formatPlanDate,
   formatPlanDateTime,
   formatShortTime,
   minutesOf,
@@ -19,6 +22,14 @@ import {
   type TimeClash,
 } from '@/lib/free-time'
 import { myWeekCommitments } from '@/lib/my-week'
+import {
+  applyWeekReply,
+  checkWeekReply,
+  maxWeekTextLength,
+  needsAnswer,
+  type CurrentWeekItem,
+  type WeekReply,
+} from '@/lib/parse-week'
 import { describeReelLink, parseReelLink } from '@/lib/reel-link'
 
 const bakeryImage =
@@ -35,6 +46,10 @@ type Commitment = {
   start: string
   end: string
   kind: 'class' | 'work' | 'gym' | 'study' | 'other'
+  // A one-off on this date ("YYYY-MM-DD"); `days` is then just its weekday.
+  date?: string
+  // Dates a repeating commitment doesn't happen ("no gym this Wednesday").
+  skip?: string[]
 }
 
 type PlanOutcome = 'planned' | 'went' | 'not-this-time' | 'released'
@@ -83,6 +98,7 @@ const emptyExtraction = (): ReelExtraction =>
   ) as ReelExtraction
 
 const analyzeReelURL = '/api/analyze-reel'
+const parseWeekURL = '/api/parse-week'
 const uploadMaxEdge = 1600
 const uploadJpegQuality = 0.85
 const thumbnailWidth = 400
@@ -277,11 +293,11 @@ const otherPlans = (plans: Plan[], id: string) => plans.filter((plan) => plan.id
 function planFreeUntil(plan: Plan, commitments: Commitment[]) {
   if (!plan.when) return null
   const time = plan.when.slice(11, 16)
-  const weekday = weekdayOf(datePart(plan.when))
+  const date = datePart(plan.when)
   const next =
     plan.freeUntil ??
     commitments
-      .filter((item) => item.days.includes(weekday) && item.start > time)
+      .filter((item) => appliesOn(item, date) && item.start > time)
       .map((item) => item.start)
       .sort()[0]
   return next && next > time ? formatShortTime(next) : null
@@ -527,6 +543,7 @@ function PrimaryButton({
 function MicButton({ active, onClick }: { active: boolean; onClick: () => void }) {
   return (
     <button
+      type="button"
       className={`mic-button ${active ? 'is-listening' : ''}`}
       onClick={onClick}
       aria-label={active ? 'Stop listening' : 'Start speaking'}
@@ -1559,20 +1576,258 @@ function WeeklyScreen({ goTo }: { goTo: (screen: number) => void }) {
   )
 }
 
+// ---------- My week
+
+// parse-week speaks in commitment types; the app's marks call a shift `work`.
+const toWeekItem = ({
+  id,
+  title,
+  days,
+  start,
+  end,
+  kind,
+  date,
+  skip,
+}: Commitment): CurrentWeekItem => ({
+  id,
+  title,
+  type: kind === 'work' ? 'shift' : kind,
+  days,
+  start,
+  end,
+  date: date ?? '',
+  skip: skip ?? [],
+})
+const kindOf = (type: CurrentWeekItem['type']): Commitment['kind'] =>
+  type === 'shift' ? 'work' : type
+const fromWeekItem = ({ id, title, type, days, start, end, date, skip }: CurrentWeekItem) => {
+  const item: Commitment = { id, title, days, start, end, kind: kindOf(type) }
+  if (date) item.date = date
+  if (skip.length) item.skip = skip
+  return item
+}
+
+const weekdayShort = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+// One-offs that have passed are kept but not shown.
+const isUpcoming = (item: { date?: string }, today: string) => !item.date || item.date >= today
+
+// "Mon, Wed · 9:00 AM–1:00 PM", "Thu, Nov 19 · 2:00 PM–4:00 PM", "… · not Wed, Nov 18"
+function describeCommitment(
+  item: { days: number[]; start: string; end: string; date?: string; skip?: string[] },
+  today: string,
+) {
+  const when = item.date
+    ? formatPlanDate(item.date)
+    : item.days.map((day) => weekdayShort[day]).join(', ')
+  const time = item.start
+    ? `${formatTime(`2026-11-15T${item.start}`)}–${formatTime(`2026-11-15T${item.end}`)}`
+    : 'time to pick'
+  const skipped = (item.skip ?? []).filter((date) => date >= today)
+  return `${when} · ${time}${skipped.length ? ` · not ${skipped.map(formatPlanDate).join(', ')}` : ''}`
+}
+
+// The week drawn from real data: Monday first, 6 AM to 10 PM.
+const gridStart = 6 * 60
+const gridEnd = 22 * 60
+const gridY = (minutes: number) =>
+  22 + ((Math.min(Math.max(minutes, gridStart), gridEnd) - gridStart) / (gridEnd - gridStart)) * 172
+const gridDays = [1, 2, 3, 4, 5, 6, 0]
+
+function WeekGrid({
+  items,
+  changed,
+  today,
+}: {
+  items: CurrentWeekItem[]
+  changed: Set<string>
+  today: string
+}) {
+  return (
+    <div className="week-grid drawn" role="img" aria-label="Your week at a glance">
+      <div className="grid-times">
+        {[6, 10, 14, 18, 22].map((hour) => (
+          <span key={hour} style={{ top: gridY(hour * 60) - 7 }}>
+            {formatShortTime(hour * 60).replace(/ ([AP])M/, (_, half: string) =>
+              half.toLowerCase(),
+            )}
+          </span>
+        ))}
+      </div>
+      <div className="day-columns">
+        {gridDays.map((day) => (
+          <div className="day-column" key={day}>
+            <b>{weekdayShort[day][0]}</b>
+            {items
+              .filter(
+                (item) =>
+                  item.start &&
+                  isUpcoming(item, today) &&
+                  (item.date ? weekdayOf(item.date) === day : item.days.includes(day)),
+              )
+              .map((item) => {
+                const top = gridY(minutesOf(item.start))
+                const height = Math.max(6, gridY(minutesOf(item.end)) - top)
+                return (
+                  <span
+                    key={item.id}
+                    className={`event ${kindOf(item.type)} ${changed.has(item.id) ? 'is-changed' : ''}`}
+                    style={{ top, height }}
+                    title={`${item.title} · ${describeCommitment(item, today)}`}
+                  >
+                    {height >= 16 ? item.title.split(' ')[0] : ''}
+                  </span>
+                )
+              })}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// The browser's speech recognition, where there is one (Chrome, Safari). Only what's used.
+type SpeechRecognitionLike = {
+  continuous: boolean
+  interimResults: boolean
+  lang: string
+  onresult:
+    | ((event: {
+        resultIndex: number
+        results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }>
+      }) => void)
+    | null
+  onend: (() => void) | null
+  onerror: (() => void) | null
+  start: () => void
+  stop: () => void
+}
+const speechRecognition = () => {
+  const speechWindow = window as unknown as {
+    SpeechRecognition?: new () => SpeechRecognitionLike
+    webkitSpeechRecognition?: new () => SpeechRecognitionLike
+  }
+  return speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition ?? null
+}
+
+// A mic with a live transcript. `supported` is only known after the page loads, so the
+// button stays hidden on the server render and where there's no speech recognition.
+function useSpeechInput(onWords: (words: string) => void) {
+  const [supported, setSupported] = useState(false)
+  const [listening, setListening] = useState(false)
+  const [interim, setInterim] = useState('')
+  const recognition = useRef<SpeechRecognitionLike | null>(null)
+  const onWordsRef = useRef(onWords)
+  onWordsRef.current = onWords
+  useEffect(() => {
+    setSupported(!!speechRecognition())
+    return () => recognition.current?.stop()
+  }, [])
+
+  const start = () => {
+    const Recognition = speechRecognition()
+    if (!Recognition || recognition.current) return
+    const session = new Recognition()
+    session.continuous = true
+    session.interimResults = true
+    session.lang = 'en-US'
+    session.onresult = (event) => {
+      let pending = ''
+      for (let index = event.resultIndex; index < event.results.length; index++) {
+        const result = event.results[index]
+        if (result.isFinal) onWordsRef.current(result[0].transcript.trim())
+        else pending += result[0].transcript
+      }
+      setInterim(pending.trim())
+    }
+    session.onend = session.onerror = () => {
+      recognition.current = null
+      setListening(false)
+      setInterim('')
+    }
+    try {
+      session.start()
+      recognition.current = session
+      setListening(true)
+    } catch {
+      // Already started elsewhere or blocked: the keyboard's mic still works.
+    }
+  }
+  const stop = () => recognition.current?.stop()
+  return { supported, listening, interim, start, stop }
+}
+
+type WeekClashView = { plan: Plan; commitment: string; suggestion: Suggestion | null }
+
+// "[Plan] clashes with [commitment]. Move to [best window]?" Plans only move on Move.
+function WeekClashCard({
+  clash,
+  onMove,
+  onKeep,
+}: {
+  clash: WeekClashView
+  onMove: () => void
+  onKeep: () => void
+}) {
+  const { plan, commitment, suggestion } = clash
+  return (
+    <div className="question-card week-clash">
+      <span>SCHEDULE CONFLICT</span>
+      <h3>
+        {plan.title} clashes with {commitment}.
+        {suggestion ? ` Move to ${suggestion.label}?` : ' Nothing free fits in the next two weeks.'}
+      </h3>
+      {suggestion && (
+        <p>
+          {formatPlanTime(suggestion.when)} · {suggestion.reason}
+        </p>
+      )}
+      <div>
+        {suggestion && (
+          <button className="move-btn" onClick={onMove}>
+            Move
+          </button>
+        )}
+        <button onClick={onKeep}>Keep it</button>
+      </div>
+    </div>
+  )
+}
+
+type WeekDraft = { reply: WeekReply; base: CurrentWeekItem[]; idPrefix: string }
+
 function MyWeekScreen({
   now,
   commitments,
-  setCommitments,
+  onChangeWeek,
+  clash,
+  onMoveClash,
+  onKeepClash,
+  moved,
   navigate,
 }: {
   now: string
   commitments: Commitment[]
-  setCommitments: (value: Commitment[]) => void
+  onChangeWeek: (value: Commitment[]) => void
+  clash: WeekClashView | null
+  onMoveClash: () => void
+  onKeepClash: () => void
+  moved?: Plan
   navigate: (view: View) => void
 }) {
-  const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+  const today = datePart(now)
+  const [text, setText] = useState('')
+  const [reading, setReading] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [draft, setDraft] = useState<WeekDraft | null>(null)
+  const [answerIndex, setAnswerIndex] = useState<number | null>(null)
+  const speech = useSpeechInput((words) =>
+    setText((value) =>
+      [value.trimEnd(), words].filter(Boolean).join(' ').slice(0, maxWeekTextLength),
+    ),
+  )
+
   const addCommitment = () =>
-    setCommitments([
+    onChangeWeek([
       ...commitments,
       {
         id: `commitment-${Date.now()}`,
@@ -1584,8 +1839,127 @@ function MyWeekScreen({
       },
     ])
 
+  const read = async () => {
+    const request = { text: text.trim(), today, current: commitments.map(toWeekItem) }
+    if (!request.text || reading) return
+    speech.stop()
+    setReading(true)
+    setFailed(false)
+    try {
+      const response = await fetch(parseWeekURL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(request),
+      })
+      if (!response.ok) throw new Error(`Week parsing failed with status ${response.status}`)
+      // The server has checked it; checking again keeps a malformed reply off the screen.
+      const reply = checkWeekReply(await response.json(), request)
+      if (!reply) throw new Error('Week parsing returned an invalid reply')
+      setDraft({ reply, base: request.current, idPrefix: `week-${Date.now()}` })
+      setAnswerIndex(null)
+    } catch {
+      setFailed(true)
+    } finally {
+      setReading(false)
+    }
+  }
+
+  if (draft) {
+    const { reply, base, idPrefix } = draft
+    const question = reply.question
+    const answer = question && answerIndex !== null ? question.answers[answerIndex] : null
+    const preview = applyWeekReply(base, reply, answer, idPrefix)
+    const waiting = needsAnswer(reply) && !answer
+    // In an update: "New" or "Changed" (only once it really differs, not just asked about).
+    const tag = (item: CurrentWeekItem) => {
+      if (reply.mode !== 'update') return null
+      const before = base.find(({ id }) => id === item.id)
+      if (!before) return 'New'
+      return JSON.stringify(before) === JSON.stringify(item) ? null : 'Changed'
+    }
+    // Separate keys, so switching between the draft and the week starts at the top.
+    return (
+      <div className="screen" key="week-draft">
+        <StatusBar now={now} />
+        <Header title="My week" onBack={() => setDraft(null)} />
+        <main className="content week-content week-draft">
+          <div>
+            <h1>Here’s what I heard.</h1>
+            <p className="intro">
+              {reply.mode === 'replace'
+                ? 'Your usual week, from what you said. You can fix anything next.'
+                : 'Only what you changed. Everything else stays as it was.'}
+            </p>
+          </div>
+          <WeekGrid items={preview.week} changed={preview.changed} today={today} />
+          {question && (
+            <div className="clarify-card">
+              <div className="spark-icon">
+                <Icon name="spark" />
+              </div>
+              <div>
+                <span className="mini-label">ONE QUICK QUESTION</span>
+                <h3>{question.text}</h3>
+              </div>
+              <div className="chip-row wrap">
+                {question.answers.map((item, index) => (
+                  <button
+                    key={item.label}
+                    className={`chip ${answerIndex === index ? 'selected' : ''}`}
+                    aria-pressed={answerIndex === index}
+                    onClick={() => setAnswerIndex(answerIndex === index ? null : index)}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          <div className="week-summary draft-summary">
+            {preview.week
+              .filter((item) => isUpcoming(item, today))
+              .map((item) => (
+                <article
+                  className={`commitment-row ${preview.changed.has(item.id) ? 'is-changed' : ''}`}
+                  key={item.id}
+                >
+                  <span className={`commitment-mark ${kindOf(item.type)}`} />
+                  <div>
+                    <b>{item.title}</b>
+                    <small>{describeCommitment(item, today)}</small>
+                  </div>
+                  {tag(item) && <em>{tag(item)}</em>}
+                </article>
+              ))}
+          </div>
+          {preview.removed.length > 0 && (
+            <p className="removed-note">
+              Removing {preview.removed.map((item) => item.title).join(', ')}.
+            </p>
+          )}
+          <div className="choice-stack">
+            <PrimaryButton
+              disabled={waiting}
+              onClick={() => {
+                onChangeWeek(preview.week.map(fromWeekItem))
+                setDraft(null)
+                setText('')
+              }}
+            >
+              Looks right
+            </PrimaryButton>
+            {waiting && <small className="field-note answer-first">Pick an answer first.</small>}
+            <button className="outline-btn" onClick={() => setDraft(null)}>
+              Start over
+            </button>
+          </div>
+        </main>
+      </div>
+    )
+  }
+
   return (
-    <div className="screen">
+    <div className="screen" key="week">
       <StatusBar now={now} />
       <Header title="My week" onBack={() => navigate('home')} />
       <main className="content my-week-content">
@@ -1594,25 +1968,78 @@ function MyWeekScreen({
           <h1>Make space for the things you saved.</h1>
           <p className="intro">Gonna uses these windows to surface plans at useful moments.</p>
         </div>
-        <div className="week-summary">
-          {commitments.map((item) => (
-            <article className="commitment-row" key={item.id}>
-              <span className={`commitment-mark ${item.kind}`} />
-              <div>
-                <b>{item.title}</b>
-                <small>
-                  {item.days.map((day) => dayNames[day]).join(', ')} ·{' '}
-                  {formatTime(`2026-11-15T${item.start}`)}–{formatTime(`2026-11-15T${item.end}`)}
-                </small>
+        {clash && <WeekClashCard clash={clash} onMove={onMoveClash} onKeep={onKeepClash} />}
+        {!clash && moved && (
+          <PlanConfirmation lead={`Moved ${moved.title} to`} when={moved.when} now={now} />
+        )}
+        <form
+          className="field-group week-tell"
+          onSubmit={(event) => {
+            event.preventDefault()
+            read()
+          }}
+        >
+          <label htmlFor="week-text">Tell me your week, the way you’d say it to a friend.</label>
+          <textarea
+            id="week-text"
+            rows={4}
+            maxLength={maxWeekTextLength}
+            placeholder={
+              commitments.length
+                ? 'Or only what changed: “Midterm Thursday 2–4, no gym Wednesday.”'
+                : '“Gym Monday to Thursday 6:30 to 7:30, lectures Tuesday and Thursday 9:30 to 12:30…”'
+            }
+            value={text}
+            onChange={(event) => {
+              setText(event.target.value)
+              setFailed(false)
+            }}
+            aria-describedby="week-text-note"
+            readOnly={reading}
+          />
+          {speech.supported && (
+            <div className="week-voice">
+              <MicButton
+                active={speech.listening}
+                onClick={speech.listening ? speech.stop : speech.start}
+              />
+              <span className="voice-label">{speech.listening ? 'Listening' : 'Or say it'}</span>
+            </div>
+          )}
+          {speech.listening && (
+            <div className="transcript-card">
+              <div className="transcript-top">
+                <span>Live transcript</span>
+                <span className="live-dot">LIVE</span>
               </div>
-              <button
-                onClick={() => setCommitments(commitments.filter(({ id }) => id !== item.id))}
-                aria-label={`Remove ${item.title}`}
-              >
-                Remove
-              </button>
-            </article>
-          ))}
+              <p>{speech.interim || 'Listening…'}</p>
+            </div>
+          )}
+          <small id="week-text-note" className="field-note" aria-live="polite">
+            {failed ? 'Couldn’t read that. Try again, or change your week below.' : ''}
+          </small>
+          <PrimaryButton disabled={!text.trim() || reading}>
+            {reading ? 'Reading your week…' : 'Read my week'}
+          </PrimaryButton>
+        </form>
+        <div className="week-summary">
+          {commitments
+            .filter((item) => isUpcoming(item, today))
+            .map((item) => (
+              <article className="commitment-row" key={item.id}>
+                <span className={`commitment-mark ${item.kind}`} />
+                <div>
+                  <b>{item.title}</b>
+                  <small>{describeCommitment(item, today)}</small>
+                </div>
+                <button
+                  onClick={() => onChangeWeek(commitments.filter(({ id }) => id !== item.id))}
+                  aria-label={`Remove ${item.title}`}
+                >
+                  Remove
+                </button>
+              </article>
+            ))}
         </div>
         <button className="outline-btn" onClick={addCommitment}>
           Add a study block today
@@ -1716,6 +2143,10 @@ function App({
     clash: TimeClash
     suggestion: Suggestion
   } | null>(null)
+  // After a week change: plans that now run into it, asked about one at a time on My week.
+  const [weekClashes, setWeekClashes] = useState<{ planId: string; commitment: string }[]>([])
+  // The plan the last clash prompt moved; My week says so until you leave it.
+  const [weekMovedPlanId, setWeekMovedPlanId] = useState<string | null>(null)
   const [commitments, setCommitments] = useStoredState('gonna.commitments', seedCommitments)
   const [plans, setPlans] = useStoredState('gonna.plans', seedPlans, migratePlans)
   const [stats, setStats] = useStoredState('gonna.stats', seedStats)
@@ -1731,6 +2162,7 @@ function App({
 
   useEffect(() => {
     if (view !== 'home') setMovedPlanId(null)
+    if (view !== 'week') setWeekMovedPlanId(null)
   }, [view])
 
   // Once the shared link has been used (or left), drop ?u= so a refresh can't save it twice.
@@ -1821,6 +2253,46 @@ function App({
     setView('home')
   }
 
+  // Every week change (parse-week's "Looks right", Remove, Add) goes through here, so any plan
+  // it now clashes with is asked about. Nothing moves without "Move".
+  const changeWeek = (next: Commitment[]) => {
+    const found = findNewClashes({ now, before: commitments, after: next, plans })
+    setCommitments(next)
+    setWeekMovedPlanId(null)
+    setWeekClashes((queue) => [
+      ...queue.filter(({ planId }) => !found.some(({ plan }) => plan.id === planId)),
+      ...found.map(({ plan, commitment }) => ({ planId: plan.id, commitment: commitment.title })),
+    ])
+  }
+
+  const weekClash: WeekClashView | null = (() => {
+    for (const { planId, commitment } of weekClashes) {
+      const plan = plans.find(({ id }) => id === planId)
+      if (!plan || plan.outcome !== 'planned' || !plan.when) continue
+      const suggestion =
+        suggestTimes({
+          now,
+          commitments,
+          plans: otherPlans(plans, plan.id),
+          type: plan.type,
+          hours: parseOpenHours(plan.hours),
+          count: 1,
+        })[0] ?? null
+      return { plan, commitment, suggestion }
+    }
+    return null
+  })()
+
+  const answerWeekClash = (move: boolean) => {
+    if (!weekClash) return
+    const { plan, suggestion } = weekClash
+    if (move && suggestion) {
+      updatePlan(plan.id, { when: suggestion.when, freeUntil: suggestion.freeUntil })
+      setWeekMovedPlanId(plan.id)
+    } else setWeekMovedPlanId(null)
+    setWeekClashes((queue) => queue.filter(({ planId }) => planId !== plan.id))
+  }
+
   const resolvePlan = (outcome: PlanOutcome) => {
     setPlans(plans.map((plan) => (plan.id === selectedPlan.id ? { ...plan, outcome } : plan)))
     if (outcome === 'went') {
@@ -1881,6 +2353,8 @@ function App({
     setDetailsPlanId(null)
     setMovedPlanId(null)
     setReschedule(null)
+    setWeekClashes([])
+    setWeekMovedPlanId(null)
     setReelUrl('')
     setView('home')
   }
@@ -1892,7 +2366,11 @@ function App({
           <MyWeekScreen
             now={now}
             commitments={commitments}
-            setCommitments={setCommitments}
+            onChangeWeek={changeWeek}
+            clash={weekClash}
+            onMoveClash={() => answerWeekClash(true)}
+            onKeepClash={() => answerWeekClash(false)}
+            moved={plans.find(({ id }) => id === weekMovedPlanId)}
             navigate={setView}
           />
         )

@@ -40,3 +40,23 @@ export const myWeekCommitments: ParsedCommitment[] = [
 // parse-week should ask exactly one question, and it should be about this block (what it
 // is), not about any time. Wording and suggested answers are up to the model.
 export const myWeekQuestionAbout = { days: [3], start: '09:00', end: '13:00' }
+
+// A reply in the shape POST /api/parse-week returns for myWeekText with an empty current week:
+// the whole week, and the one question (about the unlabeled Wednesday block). Used by the
+// unit tests and as the e2e mock; the real model's wording will differ.
+export const myWeekReply = {
+  mode: 'replace' as const,
+  commitments: myWeekCommitments.map((item) => ({ ...item, date: '', skip: [] as string[] })),
+  remove: [] as string[],
+  change: [],
+  question: {
+    kind: 'label' as const,
+    text: 'What’s on Wednesday from 9 AM to 1 PM?',
+    target: 'new:5',
+    answers: [
+      { label: 'Office', title: 'Office', type: 'shift' as const },
+      { label: 'Class', title: 'Class', type: 'class' as const },
+      { label: 'Study time', title: 'Study time', type: 'study' as const },
+    ].map((answer) => ({ ...answer, start: '', end: '', days: [], skip: [], remove: false })),
+  },
+}
