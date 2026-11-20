@@ -65,6 +65,9 @@ const chips = async (page) =>
     chip.replace(/\n+/g, ' · '),
   )
 const statLine = (page) => text(page, '.stat-line')
+// The one toast (confirmation or Undo); '' when there's none.
+const toastText = async (page) =>
+  (await page.locator('.toast > span').count()) ? text(page, '.toast > span') : ''
 // Every picture is a screenshot thumbnail or one of the seed plans' photos.
 const seedPhotos = ['photo-1784588546615', 'photo-1704243439933']
 const onlyOwnPictures = (page) =>
@@ -153,7 +156,15 @@ async function newPage({ clipboard = true, hours } = {}) {
 
   await page.fill('#reel-link', 'not a link')
   check('Continue disabled for invalid text', await continueBtn.isDisabled())
-  check('invalid note shown', (await text(page, '#reel-link-note')).includes('doesn’t look like'))
+  check(
+    'invalid note says what to do',
+    (await text(page, '#reel-link-note')) ===
+      'That isn’t a link yet. In Instagram, tap Share → Copy link, then Paste.',
+  )
+  check(
+    'and Continue says why it’s disabled',
+    (await text(page, '#continue-hint')) === 'Paste a reel link to continue.',
+  )
 
   await page.fill('#reel-link', '')
   await page.evaluate((value) => navigator.clipboard.writeText(value), reel)
@@ -282,9 +293,8 @@ async function newPage({ clipboard = true, hours } = {}) {
   await page.getByRole('button', { name: 'Next week' }).click()
   check(
     'Home says where the plan moved',
-    (await text(page, '.saved-note')) ===
-      'Moved Tartine Manufactory to Tue, Nov 24, 8 AM. I’ll check in at 7:30 AM.',
-    await text(page, '.saved-note'),
+    (await toastText(page)) === 'Moved Tartine Manufactory to Tue, Nov 24, 8 AM.',
+    await toastText(page),
   )
   const rowAfter = await homeRowTime(page, 'Tartine Manufactory')
   check('Home row shows the new date', rowAfter === 'Tue, Nov 24, 8 AM', rowAfter)
@@ -292,10 +302,7 @@ async function newPage({ clipboard = true, hours } = {}) {
   await page.locator('.plan-row', { hasText: 'Tartine Manufactory' }).click()
   check('moment card matches Home after push', (await momentWhen(page)) === rowAfter)
   await page.getByRole('button', { name: 'Close' }).click()
-  check(
-    'moved notice clears once you leave Home',
-    (await page.locator('.saved-note').count()) === 0,
-  )
+  check('never more than one toast', (await page.locator('.toast').count()) <= 1)
   check('pictures are only thumbnails or seed photos', await onlyOwnPictures(page))
 
   // 8 PM on the plan's day: "Did you make it?", with the plan's own thumbnail.
@@ -348,9 +355,8 @@ async function newPage({ clipboard = true, hours } = {}) {
   check('"Move" returns to Home', await onHome(page))
   check(
     'Home says where it moved',
-    (await text(page, '.saved-note')) ===
-      'Moved Tartine Manufactory to Sun, Nov 15, 8 AM. I’ll check in at 7:30 AM.',
-    await text(page, '.saved-note'),
+    (await toastText(page)) === 'Moved Tartine Manufactory to Sun, Nov 15, 8 AM.',
+    await toastText(page),
   )
 
   // Same again, but keep the time.
@@ -363,6 +369,11 @@ async function newPage({ clipboard = true, hours } = {}) {
   )
   await page.getByRole('button', { name: 'Keep my time' }).click()
   check('"Keep my time" returns to Home', await onHome(page))
+  check(
+    'and confirms the time',
+    (await toastText(page)) === 'Saved for Mon, Nov 16, 1 PM.',
+    await toastText(page),
+  )
   const kept = await lastPlan(page)
   check('time kept', kept.when === '2026-11-16T13:00', kept.when)
   check('no page errors', errors.length === 0, errors.join(' | '))
@@ -577,9 +588,12 @@ async function mockWeek(page, reply, status = 200) {
 }
 async function openMyWeek(page) {
   await page.goto(base)
-  await page.getByRole('button', { name: 'Open My week' }).click()
+  await page.getByRole('button', { name: 'My week', exact: true }).click()
 }
+// Voice is first; typing is behind "or type it instead" (or shown directly without voice).
 async function tellWeek(page, words) {
+  if (!(await page.locator('#week-text').count()))
+    await page.getByRole('button', { name: 'or type it instead' }).click()
   await page.fill('#week-text', words)
   await page.getByRole('button', { name: 'Read my week' }).click()
   // Wait for the reply: the draft, or the error note.
@@ -606,13 +620,20 @@ const storedPlan = (page, id) =>
   const requests = await mockWeek(page, myWeekReply)
   await openMyWeek(page)
   check(
-    'text box asks for your week',
-    (await text(page, 'label[for=week-text]')) ===
+    'asks for your week',
+    (await text(page, '.week-intro .intro')) ===
       'Tell me your week, the way you’d say it to a friend.',
   )
   check(
-    'Read my week disabled when empty',
-    await page.getByRole('button', { name: 'Read my week' }).isDisabled(),
+    'Read my week disabled when empty, and says why',
+    (await page.getByRole('button', { name: 'Read my week' }).isDisabled()) &&
+      (await text(page, '#read-hint')) === 'Say or type your week first.',
+  )
+  check(
+    'hint for a week that exists',
+    // A word joiner keeps "2–4" on one line.
+    (await text(page, '#week-hint')).replace(/\u2060/g, '') ===
+      'Tell me what changed, e.g. Midterm Thursday 2–4',
   )
   await snap(page, 'my-week')
   await tellWeek(page, myWeekText)
@@ -643,7 +664,11 @@ const storedPlan = (page, id) =>
   await snap(page, 'week-heard')
   await looksRight(page).click()
   check('back on My week', (await text(page, 'h1')) === 'Make space for the things you saved.')
-  check('text box cleared', (await page.inputValue('#week-text')) === '')
+  check('confirms', (await toastText(page)) === 'Week updated.', await toastText(page))
+  check(
+    'text cleared',
+    !(await page.locator('#week-text').count()) || (await page.inputValue('#week-text')) === '',
+  )
   const week = await storedWeek(page)
   check('ten commitments saved', week.length === 10, String(week.length))
   check(
@@ -747,9 +772,8 @@ const storedPlan = (page, id) =>
   check('clash card gone', (await page.locator('.week-clash').count()) === 0)
   check(
     'says where it moved',
-    (await text(page, '.saved-note')) ===
-      'Moved SFMOMA student night to Sun, Nov 15, 5 PM. I’ll check in at 4:30 PM.',
-    await text(page, '.saved-note'),
+    (await toastText(page)) === 'Moved SFMOMA student night to Sun, Nov 15, 5 PM.',
+    await toastText(page),
   )
   const moved = await storedPlan(page, 'sfmoma')
   check('plan moved', moved.when === '2026-11-15T17:00' && moved.freeUntil === '22:00', moved.when)
@@ -809,15 +833,33 @@ const storedPlan = (page, id) =>
       'Mount Sutro trail clashes with Work. Move to Today 8 AM?',
     await text(page, '.week-clash h3'),
   )
-  await page.getByRole('button', { name: 'Keep it' }).click()
+  await page.getByRole('button', { name: 'Keep my time' }).click()
   check('clash card gone', (await page.locator('.week-clash').count()) === 0)
   check('plan kept', (await storedPlan(page, 'sutro')).when === '2026-11-21T14:30')
   // Manual editing still works, and a clash you kept isn't asked about again.
-  await page.getByRole('button', { name: 'Remove Group project meeting' }).click()
+  const titles = () => page.locator('.week-summary .commitment-row b').allInnerTexts()
+  const before = await titles()
+  const remove = page.getByRole('button', { name: 'Remove Group project meeting' })
+  const box = await remove.boundingBox()
+  check('Remove is at least 44×44', box.width >= 44 && box.height >= 44, JSON.stringify(box))
+  await remove.click()
   check(
     'Remove works',
     (await page.locator('.commitment-row', { hasText: 'Group project meeting' }).count()) === 0,
   )
+  check(
+    'with an Undo toast',
+    (await toastText(page)) === 'Removed Group project meeting.' &&
+      (await page.getByRole('button', { name: 'Undo' }).count()) === 1,
+    await toastText(page),
+  )
+  await page.getByRole('button', { name: 'Undo' }).click()
+  check(
+    'Undo puts it back where it was',
+    JSON.stringify(await titles()) === JSON.stringify(before),
+  )
+  check('says it was undone', (await toastText(page)) === 'Undone.')
+  await remove.click()
   await page.getByRole('button', { name: 'Add a study block today' }).click()
   check(
     'Add works',
@@ -900,24 +942,100 @@ const storedPlan = (page, id) =>
     }
   })
   await openMyWeek(page)
-  await page.getByRole('button', { name: 'Start speaking' }).click()
+  const mic = page.getByRole('button', { name: 'Start talking' })
+  const micBox = await mic.boundingBox()
+  check('mic is the big first action', micBox.width >= 72 && micBox.height >= 72, JSON.stringify(micBox))
+  check('no text box until asked', (await page.locator('#week-text').count()) === 0)
+  check('Tap to talk', (await text(page, '.voice-status')) === 'Tap to talk')
+  await mic.click()
   await page
-    .locator('.transcript-card p', { hasText: 'monday gym' })
+    .locator('.transcript-box .interim', { hasText: 'monday gym' })
     .waitFor({ timeout: 2000 })
     .catch(() => {})
+  check('Listening… tap to stop', (await text(page, '.voice-status')) === 'Listening… tap to stop')
   check(
     'live transcript while listening',
-    (await text(page, '.transcript-card p')) === 'monday gym',
+    (await text(page, '.transcript-box .interim')) === 'monday gym',
+  )
+  check(
+    'transcript is announced',
+    (await page.locator('.transcript-box [aria-live]').count()) === 1 &&
+      (await page.locator('.voice-status[aria-live]').count()) === 1,
+  )
+  check(
+    'can’t send while listening, and says why',
+    (await page.getByRole('button', { name: 'Read my week' }).isDisabled()) &&
+      (await text(page, '#read-hint')) === 'Tap stop to check what I heard first.',
   )
   await snap(page, 'week-mic')
-  await page.getByRole('button', { name: 'Stop listening' }).click()
+  await page.getByRole('button', { name: 'Stop', exact: true }).click()
   check(
-    'words land in the text box',
-    (await page.inputValue('#week-text')) === 'monday gym 6:30 to 7:30',
+    'words land in an editable box',
+    (await page.inputValue('#week-text')) === 'monday gym 6:30 to 7:30' &&
+      (await page.locator('#week-text').isEditable()) &&
+      (await text(page, 'label[for=week-text]')) === 'Check what I heard, then send it',
   )
-  check('transcript closes', (await page.locator('.transcript-card').count()) === 0)
+  check('transcript closes', (await page.locator('.transcript-box').count()) === 0)
+  check('Read my week ready', await page.getByRole('button', { name: 'Read my week' }).isEnabled())
   check('no page errors', errors.length === 0, errors.join(' | '))
   await context.close()
+
+  // Reduced motion: no pulse while listening.
+  const calm = await newPage()
+  await calm.page.emulateMedia({ reducedMotion: 'reduce' })
+  await calm.page.addInitScript(() => {
+    window.SpeechRecognition = class {
+      start() {}
+      stop() {
+        this.onend?.()
+      }
+    }
+  })
+  await openMyWeek(calm.page)
+  await calm.page.getByRole('button', { name: 'Start talking' }).click()
+  check(
+    'no pulse with reduced motion',
+    (await calm.page
+      .locator('.mic-button')
+      .evaluate((button) => getComputedStyle(button, '::after').animationName)) === 'none',
+  )
+  await calm.context.close()
+
+  // Typing instead.
+  const typed = await newPage()
+  await openMyWeek(typed.page)
+  await typed.page.getByRole('button', { name: 'or type it instead' }).click()
+  check(
+    'or type it instead: a labeled box, focused',
+    (await text(typed.page, 'label[for=week-text]')) === 'Your week, in your words' &&
+      (await typed.page.evaluate(() => document.activeElement?.id)) === 'week-text',
+  )
+  await typed.context.close()
+
+  // Mic permission denied: the text box, with a line saying why.
+  const denied = await newPage()
+  await denied.page.addInitScript(() => {
+    window.SpeechRecognition = class {
+      start() {
+        setTimeout(() => {
+          this.onerror?.({ error: 'not-allowed' })
+          this.onend?.()
+        }, 20)
+      }
+      stop() {}
+    }
+  })
+  await openMyWeek(denied.page)
+  await denied.page.getByRole('button', { name: 'Start talking' }).click()
+  await denied.page.locator('.voice-fallback').waitFor({ timeout: 2000 }).catch(() => {})
+  check(
+    'permission denied: type instead',
+    (await text(denied.page, '.voice-fallback')) ===
+      'Voice isn’t available here. Type your week instead.' &&
+      (await denied.page.locator('#week-text').count()) === 1 &&
+      (await denied.page.locator('.mic-button').count()) === 0,
+  )
+  await denied.context.close()
 
   const hidden = await newPage()
   await hidden.page.addInitScript(() => {
@@ -926,11 +1044,18 @@ const storedPlan = (page, id) =>
     }
   })
   await openMyWeek(hidden.page)
+  // Known only once the page has loaded.
+  await hidden.page.locator('.voice-fallback').waitFor({ timeout: 5000 }).catch(() => {})
   check(
     'no mic without speech recognition',
     (await hidden.page.locator('.mic-button').count()) === 0,
   )
-  check('text box still there', (await hidden.page.locator('#week-text').count()) === 1)
+  check(
+    'text box shown directly, with why',
+    (await hidden.page.locator('#week-text').count()) === 1 &&
+      (await text(hidden.page, '.voice-fallback')) ===
+        'Voice isn’t available here. Type your week instead.',
+  )
   await hidden.context.close()
 }
 
@@ -985,6 +1110,16 @@ const storedPlan = (page, id) =>
     'evening plan asked about',
     (await text(page, '.checkin-copy h1')) === 'Did you make it to SFMOMA student night?',
   )
+  await page.getByRole('button', { name: 'Not now' }).click()
+  check(
+    'Not now: Home, nothing recorded',
+    (await onHome(page)) && (await storedPlanById(page, 'sfmoma')).outcome === 'planned',
+  )
+  await setClock(page, '2026-11-19T20:05')
+  check(
+    'asked again later',
+    (await text(page, '.checkin-copy h1')) === 'Did you make it to SFMOMA student night?',
+  )
   check(
     'planned for this evening',
     (await text(page, '.checkin-image span')) === 'Planned for this evening',
@@ -1013,6 +1148,20 @@ const storedPlan = (page, id) =>
   const openSutro = () => page.locator('.plan-row', { hasText: 'Mount Sutro trail' }).click()
   await page.goto(base)
   // Let one plan go first, so the note has a real count.
+  await page.locator('.plan-row', { hasText: 'SFMOMA student night' }).click()
+  await page.getByRole('button', { name: 'Not anymore' }).click()
+  check(
+    'Not anymore: an Undo toast',
+    (await toastText(page)) === 'Let go of SFMOMA student night.',
+    await toastText(page),
+  )
+  await page.getByRole('button', { name: 'Undo' }).click()
+  check(
+    'Undo brings it back',
+    (await page.locator('.plan-row', { hasText: 'SFMOMA student night' }).count()) === 1 &&
+      (await storedPlanById(page, 'sfmoma')).outcome === 'planned' &&
+      (await statLine(page)) === 'This month: 0 resolved · 0 went',
+  )
   await page.locator('.plan-row', { hasText: 'SFMOMA student night' }).click()
   await page.getByRole('button', { name: 'Not anymore' }).click()
   check(
@@ -1072,8 +1221,20 @@ const storedPlan = (page, id) =>
     'asked again after another push',
     (await text(page, '.checkin-copy h1')) === 'You’ve moved this 4 times. Still want it?',
   )
+  await page.getByRole('button', { name: 'Decide later' }).click()
+  check(
+    'Decide later: Home, nothing recorded',
+    (await onHome(page)) && (await storedPlanById(page, 'sutro')).outcome === 'planned',
+  )
+  await openSutro()
   await page.getByRole('button', { name: 'Let it go' }).click()
   check('Let it go returns to Home', await onHome(page))
+  check(
+    'with an Undo toast',
+    (await toastText(page)) === 'Let go of Mount Sutro trail.' &&
+      (await page.getByRole('button', { name: 'Undo' }).count()) === 1,
+    await toastText(page),
+  )
   check(
     'archived: off Home',
     (await page.locator('.plan-row', { hasText: 'Mount Sutro trail' }).count()) === 0,
@@ -1084,6 +1245,32 @@ const storedPlan = (page, id) =>
     (await statLine(page)) === 'This month: 2 resolved · 0 went',
     await statLine(page),
   )
+  check('no page errors', errors.length === 0, errors.join(' | '))
+  await context.close()
+}
+
+// ---------- 11. The notification's "Not now", and My week from anywhere
+{
+  console.log('\n== Not now on the notification; My week from every screen')
+  const { context, page, errors } = await newPage()
+  await page.goto(base)
+  await setClock(page, '2026-11-19T17:40')
+  check('notification shown', await hasNotification(page))
+  check(
+    'no decorative camera button',
+    (await page.locator('.lock-screen button').allInnerTexts()).every((label) => label.trim()),
+  )
+  await page.getByRole('button', { name: 'Not now' }).click()
+  check(
+    'Not now: Home, nothing recorded',
+    (await onHome(page)) && (await storedPlanById(page, 'sfmoma')).outcome === 'planned',
+  )
+  // From the moment card to My week and back.
+  await page.locator('.plan-row', { hasText: 'Mount Sutro trail' }).click()
+  await page.getByRole('button', { name: 'My week', exact: true }).click()
+  check('My week opens', (await text(page, 'h1')) === 'Make space for the things you saved.')
+  await page.getByRole('button', { name: 'Go back' }).click()
+  check('back returns where you were', (await page.locator('.moment-actions').count()) === 1)
   check('no page errors', errors.length === 0, errors.join(' | '))
   await context.close()
 }

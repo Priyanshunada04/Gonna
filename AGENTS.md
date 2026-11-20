@@ -68,9 +68,14 @@ past midnight, so it's timezone- and DST-proof. Times always show AM/PM ("free u
 The demo clock starts on Sun, Nov 15, 7 AM (a bakery's top pick is "Today 8 AM · free until
 1 PM").
 
-- "Tell me your week, the way you'd say it to a friend": a text box (the phone keyboard's mic
-  works there) plus a mic button with a live transcript, shown only where the browser has
-  speech recognition (checked after load). "Read my week" posts `{ text, today, current }`
+- "Tell me your week, the way you'd say it to a friend": voice first. A large centered mic
+  under the heading, labeled "Tap to talk" → "Listening… tap to stop" → "Reading your
+  week…", with a live transcript box and a Stop button while listening; after stopping, what
+  was heard is in an editable text box. "or type it instead" reveals the text box. Without
+  speech recognition, or when the mic is refused, the text box shows directly with "Voice
+  isn't available here. Type your week instead." The hint is "e.g. Gym Mon–Thu…" when the
+  week is empty, otherwise "Tell me what changed, e.g. Midterm Thursday 2–4". "Read my week"
+  stays disabled (saying why) until there's text, then posts `{ text, today, current }`
   to `/api/parse-week`; `today` is the demo clock's date and `current` is My week with ids.
 - The route calls Claude like analyze-reel does (`claude-opus-5-5`, `output_config.format`
   JSON schema, effort medium, server-side refusal fallback) and returns a checked reply:
@@ -85,10 +90,28 @@ The demo clock starts on Sun, Nov 15, 7 AM (a bakery's top pick is "Today 8 AM �
 - The result shows on the week grid (drawn from the data, Monday first, 6 AM–10 PM) with the
   question card; changed rows are highlighted. "Looks right" applies it; a time or
   this-week-or-every-week question needs an answer first, an unlabeled block can stay "Busy".
-  Remove and "Add a study block today" still work.
+  Remove (with Undo) and "Add a study block today" still work.
 - After any week change, `findNewClashes` lists upcoming plans that now run into a commitment
   they didn't before. My week asks about each: "[Plan] clashes with [commitment]. Move to
-  [best window]?" with Move / Keep it. Plans only move on Move; a kept clash isn't asked again.
+  [best window]?" with Move / Keep my time. Plans only move on Move; a kept clash isn't asked
+  again.
+
+## UI conventions
+
+- One primary (`.primary-btn`), one secondary (`.outline-btn`, `.on-dark` on dark cards) and
+  one text-link style (`.text-link`). Same words for the same action (Move / Keep my time).
+- Every screen but the lock screen has a "My week" button (calendar icon + text); My week's
+  back button returns to the screen it was opened from.
+- Confirmations and Undo use one toast (`ToastRegion`): one at a time, announced via
+  aria-live, 3 s (5 s with Undo, paused on hover or focus). Remove, "Not anymore" and "Let
+  it go" offer Undo, which restores the item as it was.
+- "Not now" on the notification and "Did you make it?", "Decide later" on "Still want this?":
+  back to Home, nothing recorded.
+- Spacing scale 4/8/12/16/24/32/48 and type scale 12/14/16/20/24/30/36 (`--s-*`, `--t-*` in
+  styles.css). Tap targets ≥ 44px, ≥ 8px apart. Helper text uses `--grey-3` (≥ 4.5:1);
+  never rely on placeholders for hints. Visible `:focus-visible` everywhere; animations off
+  under `prefers-reduced-motion`. Safe areas via `env(safe-area-inset-*)`; the frame fits
+  short phones (no min-height).
 
 ## Outcomes
 

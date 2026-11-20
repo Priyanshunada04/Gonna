@@ -1,7 +1,15 @@
 'use client'
 
 import Image from 'next/image'
-import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type ReactNode,
+} from 'react'
 import {
   addMinutes,
   appliesOn,
@@ -469,19 +477,6 @@ function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   )
 }
 
-const screens = [
-  'Set up your week',
-  'Week check',
-  'Home',
-  'Save a reel',
-  'Confirm details',
-  'Notification',
-  'Moment card',
-  'Evening check-in',
-  'Still want this?',
-  'Weekly check-in',
-]
-
 function StatusBar({ dark = false, now = seedNow }: { dark?: boolean; now?: string }) {
   return (
     <div className={`status-bar ${dark ? 'status-dark' : ''}`}>
@@ -495,19 +490,30 @@ function StatusBar({ dark = false, now = seedNow }: { dark?: boolean; now?: stri
   )
 }
 
+// The way into My week from every screen: a labeled button, not an avatar.
+function WeekButton({ onClick, dark = false }: { onClick: () => void; dark?: boolean }) {
+  return (
+    <button type="button" className={`week-btn ${dark ? 'on-dark' : ''}`} onClick={onClick}>
+      <Icon name="calendar" size={18} />
+      My week
+    </button>
+  )
+}
+
 function Header({
   title,
   onBack,
-  onAvatar,
+  onWeek,
 }: {
   title?: string
   onBack?: () => void
-  onAvatar?: () => void
+  // Left out on My week itself.
+  onWeek?: () => void
 }) {
   return (
     <header className="app-header">
       {onBack ? (
-        <button className="icon-btn" onClick={onBack} aria-label="Go back">
+        <button type="button" className="icon-btn" onClick={onBack} aria-label="Go back">
           <Icon name="back" />
         </button>
       ) : (
@@ -515,14 +521,8 @@ function Header({
           gonna<span>.</span>
         </div>
       )}
-      {title && <span className="header-title">{title}</span>}
-      {onBack ? (
-        <div className="header-spacer" />
-      ) : (
-        <button className="avatar" onClick={onAvatar} aria-label="Open My week">
-          PN
-        </button>
-      )}
+      {title ? <span className="header-title">{title}</span> : <span />}
+      {onWeek ? <WeekButton onClick={onWeek} /> : <span />}
     </header>
   )
 }
@@ -532,127 +532,59 @@ function PrimaryButton({
   onClick,
   icon,
   disabled,
+  describedBy,
 }: {
   children: ReactNode
   onClick?: () => void
   icon?: IconName
   disabled?: boolean
+  // The id of the line saying why it's disabled, or what happens next.
+  describedBy?: string
 }) {
   return (
-    <button className="primary-btn" onClick={onClick} disabled={disabled}>
+    <button
+      className="primary-btn"
+      onClick={onClick}
+      disabled={disabled}
+      aria-describedby={describedBy}
+    >
       {children}
       {icon && <Icon name={icon} />}
     </button>
   )
 }
 
-function MicButton({ active, onClick }: { active: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      className={`mic-button ${active ? 'is-listening' : ''}`}
-      onClick={onClick}
-      aria-label={active ? 'Stop listening' : 'Start speaking'}
-    >
-      <Icon name="mic" size={31} />
-      {active && <span className="mic-ring" />}
-    </button>
-  )
-}
+// One short message at a time: a confirmation ("Week updated.") or, after something is
+// removed, the same with Undo. The region is always there so screen readers announce it.
+type Toast = { id: number; message: string; undo?: () => void }
 
-function SetupScreen({ goTo }: { goTo: (screen: number) => void }) {
-  const [listening, setListening] = useState(true)
+function ToastRegion({ toast, onClose }: { toast: Toast | null; onClose: () => void }) {
+  const [paused, setPaused] = useState(false)
+  useEffect(() => {
+    if (!toast || paused) return
+    const timer = setTimeout(onClose, toast.undo ? 5000 : 3000)
+    return () => clearTimeout(timer)
+  }, [toast, paused, onClose])
+  useEffect(() => setPaused(false), [toast])
   return (
-    <div className={`screen voice-screen ${listening ? 'voice-listening' : ''}`}>
-      <StatusBar />
-      <Header />
-      <main className="content setup-content">
-        <p className="setup-tagline">Save the plan, not just the reel.</p>
-        <div className="eyebrow">
-          <span>01</span> A two-minute setup
+    <div className="toast-region" role="status" aria-live="polite">
+      {toast && (
+        <div
+          className="toast"
+          key={toast.id}
+          onPointerEnter={() => setPaused(true)}
+          onPointerLeave={() => setPaused(false)}
+          onFocus={() => setPaused(true)}
+          onBlur={() => setPaused(false)}
+        >
+          <span>{toast.message}</span>
+          {toast.undo && (
+            <button type="button" className="toast-undo" onClick={toast.undo}>
+              Undo
+            </button>
+          )}
         </div>
-        <h1>Tell me your week, the way you’d say it to a friend.</h1>
-        <p className="intro">
-          We’ll turn your routine into useful moments. You can fix anything next.
-        </p>
-        <div className="voice-stage">
-          <MicButton active={listening} onClick={() => setListening(!listening)} />
-          <div className="voice-label">{listening ? 'Listening' : 'Tap to continue'}</div>
-        </div>
-        <div className="transcript-card">
-          <div className="transcript-top">
-            <span>Live transcript</span>
-            <span className="live-dot">LIVE</span>
-          </div>
-          <p>
-            “ML class Monday and Wednesday 10 to 11:30, library shift Tuesday and Thursday 2 to 6,
-            gym Monday Wednesday Friday mornings...”
-          </p>
-        </div>
-        {!listening && (
-          <PrimaryButton onClick={() => goTo(1)} icon="arrow">
-            Check my week
-          </PrimaryButton>
-        )}
-      </main>
-    </div>
-  )
-}
-
-const days = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
-
-function WeekScreen({ goTo }: { goTo: (screen: number) => void }) {
-  const [time, setTime] = useState('6 PM')
-  return (
-    <div className="screen">
-      <StatusBar />
-      <Header title="Your usual week" onBack={() => goTo(0)} />
-      <main className="content week-content">
-        <div>
-          <h1>Here’s what I heard.</h1>
-          <p className="intro">Enough to spot a good time, never to run your calendar.</p>
-        </div>
-        <div className="week-grid">
-          <div className="grid-times">
-            <span>8a</span>
-            <span>10a</span>
-            <span>2p</span>
-            <span>6p</span>
-          </div>
-          <div className="day-columns">
-            {days.map((day, index) => (
-              <div className="day-column" key={`${day}-${index}`}>
-                <b>{day}</b>
-                {[0, 2, 4].includes(index) && <span className="event gym">Gym</span>}
-                {[0, 2].includes(index) && <span className="event class">ML</span>}
-                {[1, 3].includes(index) && <span className="event work">Shift</span>}
-                {index === 5 && <span className="event sat">Shift</span>}
-              </div>
-            ))}
-          </div>
-        </div>
-        <div className="clarify-card">
-          <div className="spark-icon">
-            <Icon name="spark" />
-          </div>
-          <div>
-            <span className="mini-label">ONE QUICK QUESTION</span>
-            <h3>You said “work Saturday afternoon.” What time does it end?</h3>
-          </div>
-          <div className="chip-row">
-            {['5 PM', '6 PM', '7 PM'].map((item) => (
-              <button
-                key={item}
-                className={`chip ${time === item ? 'selected' : ''}`}
-                onClick={() => setTime(item)}
-              >
-                {item}
-              </button>
-            ))}
-          </div>
-        </div>
-        <PrimaryButton onClick={() => goTo(2)}>Looks right</PrimaryButton>
-      </main>
+      )}
     </div>
   )
 }
@@ -694,14 +626,13 @@ function HomeScreen({
   plans,
   openPlan,
   navigate,
-  movedPlan,
+  onWeek,
 }: {
   now: string
   plans: Plan[]
   openPlan: (id: string) => void
   navigate: (view: View) => void
-  // Set right after "Next week", so the new date isn't a silent change.
-  movedPlan?: Plan
+  onWeek: () => void
 }) {
   const planned = plans.filter((plan) => plan.outcome === 'planned')
   const activePlans = planned
@@ -716,15 +647,12 @@ function HomeScreen({
   return (
     <div className="screen">
       <StatusBar now={now} />
-      <Header onAvatar={() => navigate('week')} />
-      <main className="content home-content">
+      <Header onWeek={onWeek} />
+      <main className="content home-content has-bottom-action">
         <div className="home-title">
           <p>{formatDay(now)}</p>
           <h1>{greeting}, Priyanshu.</h1>
         </div>
-        {movedPlan && (
-          <PlanConfirmation lead={`Moved ${movedPlan.title} to`} when={movedPlan.when} now={now} />
-        )}
         <section className="coming-up">
           <div className="section-heading">
             <h2>Coming up</h2>
@@ -783,11 +711,13 @@ function SaveScreen({
   initialLink,
   onContinue,
   onBack,
+  onWeek,
 }: {
   now: string
   initialLink: string
   onContinue: (reelUrl: string) => void
   onBack: () => void
+  onWeek: () => void
 }) {
   const [link, setLink] = useState(initialLink)
   const [pasteFailed, setPasteFailed] = useState(false)
@@ -796,7 +726,7 @@ function SaveScreen({
   const note = pasteFailed
     ? 'Couldn’t read the clipboard. Paste the link into the field instead.'
     : showInvalid
-      ? 'That doesn’t look like a reel link yet.'
+      ? 'That isn’t a link yet. In Instagram, tap Share → Copy link, then Paste.'
       : ''
 
   const paste = async () => {
@@ -812,7 +742,7 @@ function SaveScreen({
   return (
     <div className="screen">
       <StatusBar now={now} />
-      <Header title="Save a reel" onBack={onBack} />
+      <Header title="Save a reel" onBack={onBack} onWeek={onWeek} />
       <main className="content save-content">
         <div>
           <h1>Turn a save into a plan.</h1>
@@ -859,9 +789,20 @@ function SaveScreen({
           </span>
           <p>Your Instagram login is never needed. Gonna only reads what you share.</p>
         </div>
-        <PrimaryButton onClick={() => reelUrl && onContinue(reelUrl)} disabled={!reelUrl}>
-          Continue
-        </PrimaryButton>
+        <div className="action-stack">
+          <PrimaryButton
+            onClick={() => reelUrl && onContinue(reelUrl)}
+            disabled={!reelUrl}
+            describedBy={reelUrl ? undefined : 'continue-hint'}
+          >
+            Continue
+          </PrimaryButton>
+          {!reelUrl && (
+            <p className="button-hint" id="continue-hint">
+              Paste a reel link to continue.
+            </p>
+          )}
+        </div>
       </main>
     </div>
   )
@@ -873,10 +814,12 @@ function ScreenshotScreen({
   now,
   plan,
   onAnalyzed,
+  onWeek,
 }: {
   navigate: (view: View) => void
   now: string
   plan: Plan
+  onWeek: () => void
   onAnalyzed: (result: ReelExtraction, failed: boolean, preview: string, thumbnail: string) => void
 }) {
   const [screenshot, setScreenshot] = useState<File | null>(null)
@@ -915,7 +858,7 @@ function ScreenshotScreen({
   return (
     <div className="screen">
       <StatusBar now={now} />
-      <Header title="Add details" onBack={() => navigate('details')} />
+      <Header title="Add details" onBack={() => navigate('details')} onWeek={onWeek} />
       <main className="content save-content">
         <div>
           <h1>Let Gonna fill in the details.</h1>
@@ -932,7 +875,12 @@ function ScreenshotScreen({
           </div>
         </div>
         <label className={`upload-area ${screenshot ? 'has-screenshot' : ''}`}>
-          <input type="file" accept="image/jpeg,image/png,image/webp" onChange={addScreenshot} />
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={addScreenshot}
+            disabled={reading}
+          />
           <span className="upload-icon">
             <Icon name={screenshot ? 'check' : 'upload'} size={25} />
           </span>
@@ -950,13 +898,24 @@ function ScreenshotScreen({
           )}
         </label>
         {reading && (
-          <span className="progress">
+          <span className="progress" role="progressbar" aria-label="Reading your reel">
             <i />
           </span>
         )}
-        <PrimaryButton onClick={read} disabled={!screenshot || reading}>
-          {reading ? 'Reading your reel…' : 'Continue'}
-        </PrimaryButton>
+        <div className="action-stack">
+          <PrimaryButton
+            onClick={read}
+            disabled={!screenshot || reading}
+            describedBy={screenshot ? undefined : 'screenshot-hint'}
+          >
+            {reading ? 'Reading your reel…' : 'Continue'}
+          </PrimaryButton>
+          {!screenshot && (
+            <p className="button-hint" id="screenshot-hint">
+              Add a screenshot to continue.
+            </p>
+          )}
+        </div>
       </main>
     </div>
   )
@@ -1048,6 +1007,7 @@ function QuickSaveScreen({
   weekend,
   onSave,
   onBack,
+  onWeek,
 }: {
   now: string
   reelUrl: string
@@ -1055,6 +1015,7 @@ function QuickSaveScreen({
   weekend: Suggestion | null
   onSave: (choice: WhenChoice) => void
   onBack: () => void
+  onWeek: () => void
 }) {
   const [selected, setSelected] = useState<WhenKey>(
     suggestions.length ? 0 : weekend ? 'weekend' : 'someday',
@@ -1067,7 +1028,7 @@ function QuickSaveScreen({
   return (
     <div className="screen">
       <StatusBar now={now} />
-      <Header title="Save a reel" onBack={onBack} />
+      <Header title="Save a reel" onBack={onBack} onWeek={onWeek} />
       <main className="content quick-save-content">
         <ReelLinkCard href={reelUrl} />
         <section className="when-section">
@@ -1095,19 +1056,21 @@ function DetailsScreen({
   onScreenshot,
   onName,
   onSkip,
+  onWeek,
 }: {
   now: string
   plan: Plan
   onScreenshot: () => void
   onName: (name: string) => void
   onSkip: () => void
+  onWeek: () => void
 }) {
   const [naming, setNaming] = useState(false)
   const [name, setName] = useState('')
   return (
     <div className="screen">
       <StatusBar now={now} />
-      <Header />
+      <Header onWeek={onWeek} />
       <main className="content details-content">
         <PlanConfirmation lead="Saved for" when={plan.when} now={now} />
         <div>
@@ -1153,6 +1116,16 @@ function DetailsScreen({
                 />
               </label>
               <PrimaryButton disabled={!name.trim()}>Save name</PrimaryButton>
+              <button
+                type="button"
+                className="text-link"
+                onClick={() => {
+                  setNaming(false)
+                  setName('')
+                }}
+              >
+                Cancel
+              </button>
             </form>
           ) : (
             <button className="detail-option" onClick={() => setNaming(true)}>
@@ -1167,7 +1140,7 @@ function DetailsScreen({
             </button>
           )}
         </div>
-        <button className="skip-btn" onClick={onSkip}>
+        <button className="text-link" onClick={onSkip}>
           Skip for now
         </button>
       </main>
@@ -1197,6 +1170,7 @@ function RescheduleScreen({
   suggestion,
   onMove,
   onKeep,
+  onWeek,
 }: {
   now: string
   plan: Plan
@@ -1204,11 +1178,12 @@ function RescheduleScreen({
   suggestion: Suggestion
   onMove: () => void
   onKeep: () => void
+  onWeek: () => void
 }) {
   return (
     <div className="screen">
       <StatusBar now={now} />
-      <Header />
+      <Header onWeek={onWeek} />
       <main className="content details-content reschedule-content">
         <div>
           <span className="step-label">ONE THING</span>
@@ -1239,7 +1214,9 @@ function ConfirmScreen({
   extraction,
   analysisFailed,
   screenshotPreview,
+  onWeek,
 }: {
+  onWeek: () => void
   onSave: (values: EditableExtraction) => void
   navigate: (view: View) => void
   now: string
@@ -1267,10 +1244,14 @@ function ConfirmScreen({
   return (
     <div className="screen">
       <StatusBar now={now} />
-      <Header title="Check the details" onBack={() => navigate('add-screenshot')} />
+      <Header
+        title="Check the details"
+        onBack={() => navigate('add-screenshot')}
+        onWeek={onWeek}
+      />
       <main className="content confirm-content">
         {analysisFailed && (
-          <div className="analysis-error">
+          <div className="analysis-error" role="alert">
             I couldn&apos;t read this one. Fill in the name and save anyway.
           </div>
         )}
@@ -1355,7 +1336,7 @@ function LockScreen({
       <div className="lock-wallpaper" />
       <StatusBar dark now={now} />
       <main className="lock-content">
-        <div className="lock-icon">
+        <div className="lock-icon" aria-hidden="true">
           <Icon name="clock" size={22} />
         </div>
         <div className="lock-time">{formatTime(now)}</div>
@@ -1375,11 +1356,11 @@ function LockScreen({
           <p>{body}</p>
         </button>
         <div className="lock-hint">Tap the notification to open your plan</div>
-      </main>
-      <div className="lock-actions">
-        <button>
-          <Icon name="camera" />
+        <button type="button" className="text-link on-dark" onClick={() => navigate('home')}>
+          Not now
         </button>
+      </main>
+      <div className="lock-actions" aria-hidden="true">
         <span />
       </div>
     </div>
@@ -1393,6 +1374,7 @@ function MomentScreen({
   onOutcome,
   onPush,
   navigate,
+  onWeek,
 }: {
   plan: Plan
   now: string
@@ -1400,6 +1382,7 @@ function MomentScreen({
   onOutcome: (outcome: PlanOutcome) => void
   onPush: () => void
   navigate: (view: View) => void
+  onWeek: () => void
 }) {
   const isNow =
     !!plan.when &&
@@ -1413,9 +1396,12 @@ function MomentScreen({
           <div className="wordmark inverse">
             gonna<span>.</span>
           </div>
-          <button className="moment-close" onClick={() => navigate('home')}>
-            Close
-          </button>
+          <div className="moment-top-actions">
+            <WeekButton onClick={onWeek} dark />
+            <button type="button" className="moment-close" onClick={() => navigate('home')}>
+              Close
+            </button>
+          </div>
         </div>
         {plan.image ? (
           <div className="moment-image">
@@ -1457,17 +1443,26 @@ function MomentScreen({
               )
             )}
           </div>
-          <a href={reelHref(plan)} target="_blank" rel="noopener noreferrer">
-            Open original reel <Icon name="arrow" size={17} />
+          <a
+            className="text-link on-dark"
+            href={reelHref(plan)}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Open original reel <Icon name="arrow" size={16} />
           </a>
         </div>
         <div className="moment-actions">
-          <button className="going-btn" onClick={() => onOutcome('went')}>
+          <button className="primary-btn" onClick={() => onOutcome('went')}>
             Going <Icon name="arrow" />
           </button>
           <div>
-            <button onClick={onPush}>Next week</button>
-            <button onClick={() => onOutcome('released')}>Not anymore</button>
+            <button className="outline-btn on-dark" onClick={onPush}>
+              Next week
+            </button>
+            <button className="outline-btn on-dark" onClick={() => onOutcome('released')}>
+              Not anymore
+            </button>
           </div>
         </div>
       </main>
@@ -1514,17 +1509,20 @@ function CheckInScreen({
   now,
   plan,
   onAnswer,
-  onAvatar,
+  onLater,
+  onWeek,
 }: {
   now: string
   plan: Plan & { when: string }
   onAnswer: (outcome: 'went' | 'not-this-time') => void
-  onAvatar: () => void
+  // "Not now": back Home, nothing recorded.
+  onLater: () => void
+  onWeek: () => void
 }) {
   return (
     <div className="screen">
       <StatusBar now={now} />
-      <Header onAvatar={onAvatar} />
+      <Header onWeek={onWeek} />
       <main className="content centered-content">
         <PlanPicture
           plan={plan}
@@ -1545,6 +1543,9 @@ function CheckInScreen({
           <button className="outline-btn" onClick={() => onAnswer('not-this-time')}>
             Not this time
           </button>
+          <button className="text-link" onClick={onLater}>
+            Not now
+          </button>
         </div>
       </main>
     </div>
@@ -1559,14 +1560,17 @@ function StillWantScreen({
   cleared,
   onKeep,
   onLetGo,
-  onAvatar,
+  onLater,
+  onWeek,
 }: {
   now: string
   plan: Plan
   cleared: number // plans let go this month
   onKeep: () => void
   onLetGo: () => void
-  onAvatar: () => void
+  // "Decide later": back Home, nothing recorded.
+  onLater: () => void
+  onWeek: () => void
 }) {
   const since = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric' }).format(
     parseLocal(plan.savedAt),
@@ -1575,7 +1579,7 @@ function StillWantScreen({
   return (
     <div className="screen">
       <StatusBar now={now} />
-      <Header onAvatar={onAvatar} />
+      <Header onWeek={onWeek} />
       <main className="content centered-content still-content">
         <PlanPicture plan={plan} className="still-photo" label={`Moved ${plan.pushCount} times`} />
         <div className="checkin-copy">
@@ -1593,6 +1597,9 @@ function StillWantScreen({
             Let it go
           </button>
         </div>
+        <button className="text-link" onClick={onLater}>
+          Decide later
+        </button>
         <div className="gentle-note">
           Letting go is fine.
           {cleared > 0 && (
@@ -1604,48 +1611,6 @@ function StillWantScreen({
             </>
           )}
         </div>
-      </main>
-    </div>
-  )
-}
-
-function WeeklyScreen({ goTo }: { goTo: (screen: number) => void }) {
-  const [listening, setListening] = useState(true)
-  return (
-    <div className={`screen voice-screen ${listening ? 'voice-listening' : ''}`}>
-      <StatusBar />
-      <Header />
-      <main className="content weekly-content">
-        <div className="eyebrow">
-          <span>WEEK 46</span> Sunday reset
-        </div>
-        <div>
-          <h1>Anything different this week?</h1>
-          <p className="intro">Tell us only what changed. We’ll leave the rest alone.</p>
-        </div>
-        <div className="voice-stage compact">
-          <MicButton active={listening} onClick={() => setListening(!listening)} />
-          <div className="voice-label">{listening ? 'Listening' : 'Tap to add a change'}</div>
-        </div>
-        <div className="transcript-card">
-          <div className="transcript-top">
-            <span>This week</span>
-            <span className="live-dot">LIVE</span>
-          </div>
-          <p>“Midterm Thursday, no gym Wednesday.”</p>
-        </div>
-        {!listening && (
-          <div className="question-card">
-            <span>SCHEDULE CONFLICT</span>
-            <h3>SFMOMA student night clashes with your midterm. Move it to next Thursday?</h3>
-            <div>
-              <button className="move-btn" onClick={() => goTo(2)}>
-                Move
-              </button>
-              <button onClick={() => goTo(2)}>Keep it</button>
-            </div>
-          </div>
-        )}
       </main>
     </div>
   )
@@ -1717,8 +1682,16 @@ function WeekGrid({
   changed: Set<string>
   today: string
 }) {
+  // A block's label shows only where it fits; the list below names every block.
+  const grid = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    grid.current?.querySelectorAll<HTMLElement>('.event').forEach((block) => {
+      delete block.dataset.clipped
+      if (block.scrollWidth > block.clientWidth + 1) block.dataset.clipped = 'true'
+    })
+  })
   return (
-    <div className="week-grid drawn" role="img" aria-label="Your week at a glance">
+    <div className="week-grid drawn" role="img" aria-label="Your week at a glance" ref={grid}>
       <div className="grid-times">
         {[6, 10, 14, 18, 22].map((hour) => (
           <span key={hour} style={{ top: gridY(hour * 60) - 7 }}>
@@ -1772,7 +1745,7 @@ type SpeechRecognitionLike = {
       }) => void)
     | null
   onend: (() => void) | null
-  onerror: (() => void) | null
+  onerror: ((event?: { error?: string }) => void) | null
   start: () => void
   stop: () => void
 }
@@ -1784,10 +1757,15 @@ const speechRecognition = () => {
   return speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition ?? null
 }
 
-// A mic with a live transcript. `supported` is only known after the page loads, so the
-// button stays hidden on the server render and where there's no speech recognition.
+// Errors that mean the mic can't be used here (permission denied, no mic): type instead.
+const blockingSpeechErrors = new Set(['not-allowed', 'service-not-allowed', 'audio-capture'])
+
+// A mic with a live transcript. `supported` is null until the page has loaded (the server
+// can't know), then whether the browser has speech recognition. `blocked` once the mic was
+// refused or is missing.
 function useSpeechInput(onWords: (words: string) => void) {
-  const [supported, setSupported] = useState(false)
+  const [supported, setSupported] = useState<boolean | null>(null)
+  const [blocked, setBlocked] = useState(false)
   const [listening, setListening] = useState(false)
   const [interim, setInterim] = useState('')
   const recognition = useRef<SpeechRecognitionLike | null>(null)
@@ -1814,26 +1792,33 @@ function useSpeechInput(onWords: (words: string) => void) {
       }
       setInterim(pending.trim())
     }
-    session.onend = session.onerror = () => {
+    const ended = () => {
       recognition.current = null
       setListening(false)
       setInterim('')
+    }
+    session.onend = ended
+    session.onerror = (event) => {
+      if (event?.error && blockingSpeechErrors.has(event.error)) setBlocked(true)
+      ended()
     }
     try {
       session.start()
       recognition.current = session
       setListening(true)
     } catch {
-      // Already started elsewhere or blocked: the keyboard's mic still works.
+      // Blocked before it began: type instead.
+      setBlocked(true)
     }
   }
   const stop = () => recognition.current?.stop()
-  return { supported, listening, interim, start, stop }
+  return { supported, blocked, listening, interim, start, stop }
 }
 
 type WeekClashView = { plan: Plan; commitment: string; suggestion: Suggestion | null }
 
 // "[Plan] clashes with [commitment]. Move to [best window]?" Plans only move on Move.
+// It takes focus when it appears, so it's read out and in view.
 function WeekClashCard({
   clash,
   onMove,
@@ -1844,10 +1829,15 @@ function WeekClashCard({
   onKeep: () => void
 }) {
   const { plan, commitment, suggestion } = clash
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true })
+    heading.current?.scrollIntoView({ block: 'nearest' })
+  }, [plan.id])
   return (
-    <div className="question-card week-clash">
+    <section className="question-card week-clash" aria-labelledby="week-clash-title">
       <span>SCHEDULE CONFLICT</span>
-      <h3>
+      <h3 id="week-clash-title" ref={heading} tabIndex={-1}>
         {plan.title} clashes with {commitment}.
         {suggestion ? ` Move to ${suggestion.label}?` : ' Nothing free fits in the next two weeks.'}
       </h3>
@@ -1858,13 +1848,15 @@ function WeekClashCard({
       )}
       <div>
         {suggestion && (
-          <button className="move-btn" onClick={onMove}>
+          <button className="primary-btn" onClick={onMove}>
             Move
           </button>
         )}
-        <button onClick={onKeep}>Keep it</button>
+        <button className="outline-btn on-dark" onClick={onKeep}>
+          Keep my time
+        </button>
       </div>
-    </div>
+    </section>
   )
 }
 
@@ -1873,51 +1865,81 @@ type WeekDraft = { reply: WeekReply; base: CurrentWeekItem[]; idPrefix: string }
 function MyWeekScreen({
   now,
   commitments,
-  onChangeWeek,
+  onApply,
+  onRemove,
+  onAdd,
   clash,
   onMoveClash,
   onKeepClash,
-  moved,
-  navigate,
+  onBack,
 }: {
   now: string
   commitments: Commitment[]
-  onChangeWeek: (value: Commitment[]) => void
+  // "Looks right" on what parse-week heard.
+  onApply: (value: Commitment[]) => void
+  onRemove: (item: Commitment) => void
+  onAdd: (item: Commitment) => void
   clash: WeekClashView | null
   onMoveClash: () => void
   onKeepClash: () => void
-  moved?: Plan
-  navigate: (view: View) => void
+  onBack: () => void
 }) {
   const today = datePart(now)
   const [text, setText] = useState('')
   const [reading, setReading] = useState(false)
   const [failed, setFailed] = useState(false)
+  // "or type it instead" was tapped.
+  const [typing, setTyping] = useState(false)
   const [draft, setDraft] = useState<WeekDraft | null>(null)
   const [answerIndex, setAnswerIndex] = useState<number | null>(null)
+  const textBox = useRef<HTMLTextAreaElement>(null)
   const speech = useSpeechInput((words) =>
     setText((value) =>
       [value.trimEnd(), words].filter(Boolean).join(' ').slice(0, maxWeekTextLength),
     ),
   )
+  // Voice first wherever it works; until the page has loaded, assume it does.
+  const voice = speech.supported !== false && !speech.blocked
+  // The text box: when there's no voice, when asked for, or to edit what was heard.
+  const showText = !voice || typing || (!speech.listening && text !== '')
+  const upcoming = commitments.filter((item) => isUpcoming(item, today))
+  const hint = upcoming.length
+    ? 'Tell me what changed, e.g. Midterm Thursday 2–\u20604'
+    : 'e.g. Gym Mon–Thu 6:30–7:30 AM, office 9 to 1…'
+  const voiceStatus = reading
+    ? 'Reading your week…'
+    : speech.listening
+      ? 'Listening… tap to stop'
+      : 'Tap to talk'
+  const readHint = reading
+    ? ''
+    : speech.listening
+      ? 'Tap stop to check what I heard first.'
+      : !text.trim()
+        ? voice
+          ? 'Say or type your week first.'
+          : 'Type your week first.'
+        : ''
+
+  const typeInstead = () => {
+    setTyping(true)
+    // After the box renders.
+    setTimeout(() => textBox.current?.focus())
+  }
 
   const addCommitment = () =>
-    onChangeWeek([
-      ...commitments,
-      {
-        id: `commitment-${Date.now()}`,
-        title: 'Study block',
-        days: [parseLocal(now).getDay()],
-        start: '16:00',
-        end: '17:00',
-        kind: 'class',
-      },
-    ])
+    onAdd({
+      id: `commitment-${Date.now()}`,
+      title: 'Study block',
+      days: [parseLocal(now).getDay()],
+      start: '16:00',
+      end: '17:00',
+      kind: 'class',
+    })
 
   const read = async () => {
     const request = { text: text.trim(), today, current: commitments.map(toWeekItem) }
-    if (!request.text || reading) return
-    speech.stop()
+    if (!request.text || reading || speech.listening) return
     setReading(true)
     setFailed(false)
     try {
@@ -1969,14 +1991,14 @@ function MyWeekScreen({
           <WeekGrid items={preview.week} changed={preview.changed} today={today} />
           {question && (
             <div className="clarify-card">
-              <div className="spark-icon">
+              <div className="spark-icon" aria-hidden="true">
                 <Icon name="spark" />
               </div>
               <div>
                 <span className="mini-label">ONE QUICK QUESTION</span>
-                <h3>{question.text}</h3>
+                <h3 id="week-question">{question.text}</h3>
               </div>
-              <div className="chip-row wrap">
+              <div className="chip-row wrap" role="group" aria-labelledby="week-question">
                 {question.answers.map((item, index) => (
                   <button
                     key={item.label}
@@ -2015,15 +2037,21 @@ function MyWeekScreen({
           <div className="choice-stack">
             <PrimaryButton
               disabled={waiting}
+              describedBy={waiting ? 'answer-first' : undefined}
               onClick={() => {
-                onChangeWeek(preview.week.map(fromWeekItem))
+                onApply(preview.week.map(fromWeekItem))
                 setDraft(null)
                 setText('')
+                setTyping(false)
               }}
             >
               Looks right
             </PrimaryButton>
-            {waiting && <small className="field-note answer-first">Pick an answer first.</small>}
+            {waiting && (
+              <p className="button-hint answer-first" id="answer-first">
+                Pick an answer first.
+              </p>
+            )}
             <button className="outline-btn" onClick={() => setDraft(null)}>
               Start over
             </button>
@@ -2036,71 +2064,114 @@ function MyWeekScreen({
   return (
     <div className="screen" key="week">
       <StatusBar now={now} />
-      <Header title="My week" onBack={() => navigate('home')} />
+      <Header title="My week" onBack={onBack} />
       <main className="content my-week-content">
-        <div>
+        {clash && <WeekClashCard clash={clash} onMove={onMoveClash} onKeep={onKeepClash} />}
+        <div className="week-intro">
           <span className="step-label">YOUR USUAL RHYTHM</span>
           <h1>Make space for the things you saved.</h1>
-          <p className="intro">Gonna uses these windows to surface plans at useful moments.</p>
+          <p className="intro">Tell me your week, the way you’d say it to a friend.</p>
         </div>
-        {clash && <WeekClashCard clash={clash} onMove={onMoveClash} onKeep={onKeepClash} />}
-        {!clash && moved && (
-          <PlanConfirmation lead={`Moved ${moved.title} to`} when={moved.when} now={now} />
-        )}
         <form
-          className="field-group week-tell"
+          className="week-tell"
           onSubmit={(event) => {
             event.preventDefault()
             read()
           }}
         >
-          <label htmlFor="week-text">Tell me your week, the way you’d say it to a friend.</label>
-          <textarea
-            id="week-text"
-            rows={4}
-            maxLength={maxWeekTextLength}
-            placeholder={
-              commitments.length
-                ? 'Or only what changed: “Midterm Thursday 2–4, no gym Wednesday.”'
-                : '“Gym Monday to Thursday 6:30 to 7:30, lectures Tuesday and Thursday 9:30 to 12:30…”'
-            }
-            value={text}
-            onChange={(event) => {
-              setText(event.target.value)
-              setFailed(false)
-            }}
-            aria-describedby="week-text-note"
-            readOnly={reading}
-          />
-          {speech.supported && (
-            <div className="week-voice">
-              <MicButton
-                active={speech.listening}
+          {voice ? (
+            <div className="voice-stage">
+              <button
+                type="button"
+                className={`mic-button ${speech.listening ? 'is-listening' : ''}`}
                 onClick={speech.listening ? speech.stop : speech.start}
-              />
-              <span className="voice-label">{speech.listening ? 'Listening' : 'Or say it'}</span>
+                aria-label={speech.listening ? 'Stop listening' : 'Start talking'}
+                aria-describedby="week-hint"
+                disabled={reading}
+              >
+                <Icon name="mic" size={32} />
+              </button>
+              <p className="voice-status" aria-live="polite">
+                {voiceStatus}
+              </p>
+              <p className="voice-hint" id="week-hint" hidden={speech.listening}>
+                {hint}
+              </p>
             </div>
+          ) : (
+            <p className="voice-fallback">Voice isn’t available here. Type your week instead.</p>
           )}
           {speech.listening && (
-            <div className="transcript-card">
-              <div className="transcript-top">
-                <span>Live transcript</span>
-                <span className="live-dot">LIVE</span>
-              </div>
-              <p>{speech.interim || 'Listening…'}</p>
+            <div className="transcript-box">
+              <span className="transcript-label" id="transcript-label">
+                What I heard
+              </span>
+              <p aria-live="polite" aria-labelledby="transcript-label">
+                {text}
+                {text && speech.interim ? ' ' : ''}
+                <span className="interim" aria-hidden="true">
+                  {speech.interim}
+                </span>
+                {!text && !speech.interim && (
+                  <span className="transcript-empty">Start talking…</span>
+                )}
+              </p>
+              <button type="button" className="outline-btn" onClick={speech.stop}>
+                Stop
+              </button>
             </div>
+          )}
+          {showText && !speech.listening && (
+            <div className="field-group">
+              <label htmlFor="week-text">
+                {!voice || typing ? 'Your week, in your words' : 'Check what I heard, then send it'}
+              </label>
+              {!voice && (
+                <p className="field-help" id="week-hint">
+                  {hint}
+                </p>
+              )}
+              <textarea
+                id="week-text"
+                ref={textBox}
+                rows={4}
+                maxLength={maxWeekTextLength}
+                value={text}
+                onChange={(event) => {
+                  setText(event.target.value)
+                  setFailed(false)
+                }}
+                aria-describedby="week-hint week-text-note"
+                readOnly={reading}
+              />
+            </div>
+          )}
+          {voice && !showText && !speech.listening && (
+            <button type="button" className="text-link" onClick={typeInstead}>
+              or type it instead
+            </button>
           )}
           <small id="week-text-note" className="field-note" aria-live="polite">
             {failed ? 'Couldn’t read that. Try again, or change your week below.' : ''}
           </small>
-          <PrimaryButton disabled={!text.trim() || reading}>
-            {reading ? 'Reading your week…' : 'Read my week'}
-          </PrimaryButton>
+          <div className="action-stack">
+            <PrimaryButton
+              disabled={!text.trim() || reading || speech.listening}
+              describedBy={readHint ? 'read-hint' : undefined}
+            >
+              {reading ? 'Reading your week…' : 'Read my week'}
+            </PrimaryButton>
+            {readHint && (
+              <p className="button-hint" id="read-hint">
+                {readHint}
+              </p>
+            )}
+          </div>
         </form>
-        <div className="week-summary">
-          {commitments
-            .filter((item) => isUpcoming(item, today))
-            .map((item) => (
+        <section className="week-list" aria-labelledby="week-list-title">
+          <h2 id="week-list-title">Your week</h2>
+          <div className="week-summary">
+            {upcoming.map((item) => (
               <article className="commitment-row" key={item.id}>
                 <span className={`commitment-mark ${item.kind}`} />
                 <div>
@@ -2108,17 +2179,21 @@ function MyWeekScreen({
                   <small>{describeCommitment(item, today)}</small>
                 </div>
                 <button
-                  onClick={() => onChangeWeek(commitments.filter(({ id }) => id !== item.id))}
+                  type="button"
+                  className="remove-btn"
+                  onClick={() => onRemove(item)}
                   aria-label={`Remove ${item.title}`}
                 >
                   Remove
                 </button>
               </article>
             ))}
-        </div>
-        <button className="outline-btn" onClick={addCommitment}>
-          Add a study block today
-        </button>
+            {!upcoming.length && <p className="empty-note">Nothing in your week yet.</p>}
+          </div>
+          <button className="outline-btn" onClick={addCommitment}>
+            Add a study block today
+          </button>
+        </section>
       </main>
     </div>
   )
@@ -2135,30 +2210,48 @@ function DemoClock({
 }) {
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState(now)
+  const pill = useRef<HTMLButtonElement>(null)
+  const sheet = useRef<HTMLElement>(null)
   useEffect(() => setDraft(now), [now])
+  // Focus moves into the sheet when it opens and back to the pill when it closes; Escape
+  // closes it.
+  const close = () => {
+    setOpen(false)
+    pill.current?.focus()
+  }
+  useEffect(() => {
+    if (open) sheet.current?.querySelector('input')?.focus()
+  }, [open])
 
   return (
     <>
       <div className="demo-controls">
-        <button className="demo-clock" onClick={() => setOpen(true)}>
-          <Icon name="clock" size={14} /> {formatPlanTime(now)}
+        <button
+          ref={pill}
+          className="demo-clock"
+          onClick={() => setOpen(true)}
+          aria-label={`Demo clock: ${formatPlanTime(now)}. Change`}
+        >
+          <Icon name="clock" size={16} /> {formatPlanTime(now)}
         </button>
       </div>
       {open && (
-        <div className="clock-backdrop" role="presentation" onClick={() => setOpen(false)}>
+        <div className="clock-backdrop" role="presentation" onClick={close}>
           <section
+            ref={sheet}
             className="clock-sheet"
             role="dialog"
             aria-modal="true"
             aria-labelledby="clock-title"
             onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => event.key === 'Escape' && close()}
           >
             <div className="clock-sheet-head">
               <div>
                 <span className="step-label">DEMO CLOCK</span>
                 <h2 id="clock-title">Choose “now”</h2>
               </div>
-              <button onClick={() => setOpen(false)} aria-label="Close demo clock">
+              <button className="close-btn" onClick={close} aria-label="Close demo clock">
                 Close
               </button>
             </div>
@@ -2174,16 +2267,16 @@ function DemoClock({
             <PrimaryButton
               onClick={() => {
                 if (draft) setNow(draft)
-                setOpen(false)
+                close()
               }}
             >
               Set demo time
             </PrimaryButton>
             <button
-              className="reset-demo"
+              className="text-link reset-demo"
               onClick={() => {
                 onReset()
-                setOpen(false)
+                close()
               }}
             >
               Reset demo
@@ -2206,12 +2299,12 @@ function App({
   const [view, setView] = useState<View>(
     initialView === 'quick-save' && !sharedReelUrl ? 'save' : initialView,
   )
+  // Where My week's back button returns to (it opens from every screen).
+  const [weekFrom, setWeekFrom] = useState<View>('home')
   // The reel being saved, from /save?u= or the link screen. Cleared once the plan exists.
   const [reelUrl, setReelUrl] = useState(sharedReelUrl ?? '')
   // The just-saved plan the details step (screenshot or name) is filling in.
   const [detailsPlanId, setDetailsPlanId] = useState<string | null>(null)
-  // The plan "Next week" (or "Move") just moved; Home says so until you leave it.
-  const [movedPlanId, setMovedPlanId] = useState<string | null>(null)
   // After details: the chosen time clashes with them, and a better time to offer.
   const [reschedule, setReschedule] = useState<{
     planId: string
@@ -2220,8 +2313,6 @@ function App({
   } | null>(null)
   // After a week change: plans that now run into it, asked about one at a time on My week.
   const [weekClashes, setWeekClashes] = useState<{ planId: string; commitment: string }[]>([])
-  // The plan the last clash prompt moved; My week says so until you leave it.
-  const [weekMovedPlanId, setWeekMovedPlanId] = useState<string | null>(null)
   const [commitments, setCommitments] = useStoredState('gonna.commitments', seedCommitments)
   const [plans, setPlans] = useStoredState('gonna.plans', seedPlans, migratePlans)
   const [now, setNow] = useStoredState('gonna.now', seedNow)
@@ -2231,13 +2322,24 @@ function App({
   const [screenshotPreview, setScreenshotPreview] = useState('')
   // Small JPEG of the analyzed screenshot, kept with the plan. '' when none could be made.
   const [screenshotThumbnail, setScreenshotThumbnail] = useState('')
+  // One message at a time; a new one replaces the last.
+  const [toast, setToast] = useState<Toast | null>(null)
   const selectedPlan = plans.find(({ id }) => id === selectedPlanId) ?? plans[0] ?? seedPlans[0]
   const detailsPlan = plans.find(({ id }) => id === detailsPlanId)
+  const frame = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    if (view !== 'home') setMovedPlanId(null)
-    if (view !== 'week') setWeekMovedPlanId(null)
-  }, [view])
+  const say = (message: string, undo?: () => void) =>
+    setToast({
+      id: Date.now(),
+      message,
+      undo:
+        undo &&
+        (() => {
+          undo()
+          setToast({ id: Date.now(), message: 'Undone.' })
+        }),
+    })
+  const closeToast = useCallback(() => setToast(null), [])
 
   // Once the shared link has been used (or left), drop ?u= so a refresh can't save it twice.
   useEffect(() => {
@@ -2245,6 +2347,27 @@ function App({
       window.history.replaceState(null, '', '/')
     }
   }, [initialView, view])
+
+  // When the phone keyboard opens, keep the focused field in view above it.
+  useEffect(() => {
+    const element = frame.current
+    if (!element) return
+    const onFocus = (event: FocusEvent) => {
+      const target = event.target as HTMLElement
+      if (!target.matches('input:not([type=file]), textarea')) return
+      setTimeout(() => {
+        const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        target.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' })
+      }, 300)
+    }
+    element.addEventListener('focusin', onFocus)
+    return () => element.removeEventListener('focusin', onFocus)
+  }, [])
+
+  const openWeek = () => {
+    if (view !== 'week') setWeekFrom(view)
+    setView('week')
+  }
 
   const openPlan = (id: string) => {
     setSelectedPlanId(id)
@@ -2280,10 +2403,11 @@ function App({
 
   // The confirmation was shown right after "Save the plan"; the notification waits for the
   // check-in window (see setDemoNow).
-  const finishDetails = (changes?: Partial<Plan>) => {
+  const finishDetails = (changes?: Partial<Plan>, message?: string) => {
     if (detailsPlan && changes) updatePlan(detailsPlan.id, changes)
     setDetailsPlanId(null)
     setView('home')
+    if (message) say(message)
   }
 
   const saveDetails = (values: EditableExtraction) => {
@@ -2313,18 +2437,19 @@ function App({
       setView('reschedule')
       return
     }
-    finishDetails(details)
+    finishDetails(details, 'Details saved.')
   }
 
   const moveToSuggestion = () => {
     if (!reschedule) return
+    const plan = plans.find(({ id }) => id === reschedule.planId)
     updatePlan(reschedule.planId, {
       when: reschedule.suggestion.when,
       freeUntil: reschedule.suggestion.freeUntil,
     })
-    setMovedPlanId(reschedule.planId)
     setReschedule(null)
     setView('home')
+    say(`Moved ${plan?.title ?? 'it'} to ${formatPlanTime(reschedule.suggestion.when)}.`)
   }
 
   // Every week change (parse-week's "Looks right", Remove, Add) goes through here, so any plan
@@ -2332,11 +2457,23 @@ function App({
   const changeWeek = (next: Commitment[]) => {
     const found = findNewClashes({ now, before: commitments, after: next, plans })
     setCommitments(next)
-    setWeekMovedPlanId(null)
     setWeekClashes((queue) => [
       ...queue.filter(({ planId }) => !found.some(({ plan }) => plan.id === planId)),
       ...found.map(({ plan, commitment }) => ({ planId: plan.id, commitment: commitment.title })),
     ])
+  }
+
+  // Remove, with Undo: puts it back where it was.
+  const removeCommitment = (item: Commitment) => {
+    const index = commitments.findIndex(({ id }) => id === item.id)
+    changeWeek(commitments.filter(({ id }) => id !== item.id))
+    say(`Removed ${item.title}.`, () =>
+      setCommitments((current) =>
+        current.some(({ id }) => id === item.id)
+          ? current
+          : [...current.slice(0, index), item, ...current.slice(index)],
+      ),
+    )
   }
 
   const weekClash: WeekClashView | null = (() => {
@@ -2362,8 +2499,8 @@ function App({
     const { plan, suggestion } = weekClash
     if (move && suggestion) {
       updatePlan(plan.id, { when: suggestion.when, freeUntil: suggestion.freeUntil })
-      setWeekMovedPlanId(plan.id)
-    } else setWeekMovedPlanId(null)
+      say(`Moved ${plan.title} to ${formatPlanTime(suggestion.when)}.`)
+    }
     setWeekClashes((queue) => queue.filter(({ planId }) => planId !== plan.id))
   }
 
@@ -2376,15 +2513,27 @@ function App({
     return next
   }
 
-  // Going / Not anymore on the moment card, and Let it go on "Still want this?".
+  // Going / Not anymore on the moment card, and Let it go on "Still want this?". Letting go
+  // can be undone for a few seconds: the plan comes back as it was.
   const resolvePlan = (outcome: PlanOutcome) => {
-    recordOutcome(selectedPlan.id, outcome)
+    const { id, title, outcome: before, resolvedAt } = selectedPlan
+    recordOutcome(id, outcome)
     setView('home')
+    if (outcome === 'released')
+      say(`Let go of ${title}.`, () =>
+        setPlans((current) =>
+          current.map((plan) =>
+            plan.id === id ? { ...plan, outcome: before, resolvedAt } : plan,
+          ),
+        ),
+      )
+    else if (outcome === 'went') say(`Marked as going: ${title}.`)
   }
 
   // "Did you make it?": record it, then ask about the day's next plan, if any.
   const answerCheckIn = (outcome: 'went' | 'not-this-time') => {
     const next = findCheckInPlan(recordOutcome(selectedPlan.id, outcome), now)
+    say(outcome === 'went' ? 'Saved. Glad you went.' : 'Saved. Not this time.')
     if (next) setSelectedPlanId(next.id)
     else setView('home')
   }
@@ -2414,8 +2563,8 @@ function App({
       freeUntil: next?.freeUntil,
       pushCount: selectedPlan.pushCount + 1,
     })
-    setMovedPlanId(selectedPlan.id)
     setView('home')
+    say(`Moved ${selectedPlan.title} to ${formatPlanTime(when)}.`)
   }
 
   // Moving the demo clock into a plan's check-in window is what brings up the notification;
@@ -2441,11 +2590,10 @@ function App({
     setNow(seedNow)
     setSelectedPlanId(seedPlans[0].id)
     setDetailsPlanId(null)
-    setMovedPlanId(null)
     setReschedule(null)
     setWeekClashes([])
-    setWeekMovedPlanId(null)
     setReelUrl('')
+    setToast(null)
     setView('home')
   }
 
@@ -2456,12 +2604,19 @@ function App({
           <MyWeekScreen
             now={now}
             commitments={commitments}
-            onChangeWeek={changeWeek}
+            onApply={(next) => {
+              changeWeek(next)
+              say('Week updated.')
+            }}
+            onRemove={removeCommitment}
+            onAdd={(item) => {
+              changeWeek([...commitments, item])
+              say('Added a study block today.')
+            }}
             clash={weekClash}
             onMoveClash={() => answerWeekClash(true)}
             onKeepClash={() => answerWeekClash(false)}
-            moved={plans.find(({ id }) => id === weekMovedPlanId)}
-            navigate={setView}
+            onBack={() => setView(weekFrom === 'week' ? 'home' : weekFrom)}
           />
         )
       case 'save':
@@ -2477,6 +2632,7 @@ function App({
               setReelUrl('')
               setView('home')
             }}
+            onWeek={openWeek}
           />
         )
       case 'quick-save':
@@ -2489,6 +2645,7 @@ function App({
             weekend={suggestThisWeekend({ now, commitments, plans })}
             onSave={saveReel}
             onBack={() => setView('save')}
+            onWeek={openWeek}
           />
         )
       case 'reschedule': {
@@ -2504,7 +2661,9 @@ function App({
             onKeep={() => {
               setReschedule(null)
               setView('home')
+              say(plan.when ? `Saved for ${formatPlanTime(plan.when)}.` : 'Saved.')
             }}
+            onWeek={openWeek}
           />
         )
       }
@@ -2515,8 +2674,9 @@ function App({
             now={now}
             plan={detailsPlan}
             onScreenshot={() => setView('add-screenshot')}
-            onName={(name) => finishDetails({ title: name })}
+            onName={(name) => finishDetails({ title: name }, `Saved as “${name}”.`)}
             onSkip={() => finishDetails()}
+            onWeek={openWeek}
           />
         )
       case 'add-screenshot':
@@ -2526,6 +2686,7 @@ function App({
             navigate={setView}
             now={now}
             plan={detailsPlan}
+            onWeek={openWeek}
             onAnalyzed={(result, failed, preview, thumbnail) => {
               setExtraction(result)
               setAnalysisFailed(failed)
@@ -2544,6 +2705,7 @@ function App({
             extraction={extraction}
             analysisFailed={analysisFailed}
             screenshotPreview={screenshotPreview}
+            onWeek={openWeek}
           />
         )
       case 'lock':
@@ -2557,7 +2719,8 @@ function App({
             now={now}
             plan={{ ...selectedPlan, when: selectedPlan.when }}
             onAnswer={answerCheckIn}
-            onAvatar={() => setView('week')}
+            onLater={() => setView('home')}
+            onWeek={openWeek}
           />
         )
       case 'moment':
@@ -2567,9 +2730,13 @@ function App({
               now={now}
               plan={selectedPlan}
               cleared={monthStats(plans, now).cleared}
-              onKeep={() => updatePlan(selectedPlan.id, { keptAtPush: selectedPlan.pushCount })}
+              onKeep={() => {
+                updatePlan(selectedPlan.id, { keptAtPush: selectedPlan.pushCount })
+                say(`Kept ${selectedPlan.title}.`)
+              }}
               onLetGo={() => resolvePlan('released')}
-              onAvatar={() => setView('week')}
+              onLater={() => setView('home')}
+              onWeek={openWeek}
             />
           )
         return (
@@ -2580,6 +2747,7 @@ function App({
             navigate={setView}
             onOutcome={resolvePlan}
             onPush={pushPlan}
+            onWeek={openWeek}
           />
         )
     }
@@ -2589,15 +2757,16 @@ function App({
         plans={plans}
         openPlan={openPlan}
         navigate={setView}
-        movedPlan={plans.find(({ id }) => id === movedPlanId)}
+        onWeek={openWeek}
       />
     )
   }
 
   return (
     <div className="demo-stage">
-      <div className="phone-frame">
+      <div className="phone-frame" ref={frame}>
         {renderView()}
+        <ToastRegion toast={toast} onClose={closeToast} />
         <DemoClock now={now} setNow={setDemoNow} onReset={resetDemo} />
       </div>
       <div className="desktop-note">
