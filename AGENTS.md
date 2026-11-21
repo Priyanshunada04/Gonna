@@ -71,7 +71,11 @@ The demo clock starts on Sun, Nov 15, 7 AM (a bakery's top pick is "Today 8 AM �
 - "Tell me your week, the way you'd say it to a friend": voice first. A large centered mic
   under the heading, labeled "Tap to talk" → "Listening… tap to stop" → "Reading your
   week…", with a live transcript box and a Stop button while listening; after stopping, what
-  was heard is in an editable text box. "or type it instead" reveals the text box. Without
+  was heard is in an editable text box. Until the mic is really capturing, the status says
+  "Getting the mic ready…". Browsers end recognition sessions on their own (pauses, ~1 min,
+  network blips); `useSpeechInput` starts a new one until Stop is tapped (giving up after 3
+  sessions in a row that hear nothing), keeps words still in progress when a session ends,
+  and writes a result reported final twice only once. "or type it instead" reveals the text box. Without
   speech recognition, or when the mic is refused, the text box shows directly with "Voice
   isn't available here. Type your week instead." The hint is "e.g. Gym Mon–Thu…" when the
   week is empty, otherwise "Tell me what changed, e.g. Midterm Thursday 2–4". "Read my week"

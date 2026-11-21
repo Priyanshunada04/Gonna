@@ -980,6 +980,70 @@ const storedPlan = (page, id) =>
   check('no page errors', errors.length === 0, errors.join(' | '))
   await context.close()
 
+  // The browser ends sessions on its own: listening carries on, nothing is lost or doubled.
+  const flaky = await newPage()
+  await flaky.page.addInitScript(() => {
+    window.__speechSessions = 0
+    window.SpeechRecognition = class {
+      start() {
+        const session = ++window.__speechSessions
+        if (session === 1) {
+          setTimeout(() => this.onstart?.(), 20)
+          // Final words, the same final again (Chrome on Android), then words in progress,
+          // then the browser ends the session by itself.
+          setTimeout(() => {
+            const first = { isFinal: true, 0: { transcript: 'gym monday 6:30 to 7:30' } }
+            this.onresult?.({ resultIndex: 0, results: [first] })
+            this.onresult?.({ resultIndex: 0, results: [first] })
+            this.onresult?.({
+              resultIndex: 1,
+              results: [first, { isFinal: false, 0: { transcript: 'office 9' } }],
+            })
+            this.onend?.()
+          }, 60)
+        } else {
+          setTimeout(() => this.onstart?.(), 20)
+          setTimeout(
+            () =>
+              this.onresult?.({
+                resultIndex: 0,
+                results: [{ isFinal: true, 0: { transcript: 'to 1' } }],
+              }),
+            60,
+          )
+        }
+      }
+      stop() {
+        setTimeout(() => this.onend?.(), 10)
+      }
+    }
+  })
+  await openMyWeek(flaky.page)
+  await flaky.page.getByRole('button', { name: 'Start talking' }).click()
+  check(
+    'says the mic is getting ready until it records',
+    (await text(flaky.page, '.voice-status')) === 'Getting the mic ready…',
+  )
+  await flaky.page
+    .locator('.transcript-box p', { hasText: 'to 1' })
+    .waitFor({ timeout: 2000 })
+    .catch(() => {})
+  check(
+    'keeps listening when the browser ends a session',
+    (await flaky.page.evaluate(() => window.__speechSessions)) === 2 &&
+      (await text(flaky.page, '.voice-status')) === 'Listening… tap to stop',
+  )
+  await flaky.page.getByRole('button', { name: 'Stop', exact: true }).click()
+  await flaky.page.locator('#week-text').waitFor({ timeout: 2000 }).catch(() => {})
+  check(
+    'every word kept once, across sessions',
+    (await flaky.page.inputValue('#week-text').catch(() => '')) ===
+      'gym monday 6:30 to 7:30 office 9 to 1',
+    await flaky.page.inputValue('#week-text').catch(() => '(no box)'),
+  )
+  check('no page errors', flaky.errors.length === 0, flaky.errors.join(' | '))
+  await flaky.context.close()
+
   // Reduced motion: no pulse while listening.
   const calm = await newPage()
   await calm.page.emulateMedia({ reducedMotion: 'reduce' })
