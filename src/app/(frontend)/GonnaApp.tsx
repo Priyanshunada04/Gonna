@@ -2,10 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { suggestThisWeekend, suggestTimes } from '@/lib/free-time'
+import { findBannerPlan, findCatchUpCheckIn } from '@/lib/check-ins'
 import { asksStillWant, findCheckInPlan, monthStats } from '@/lib/outcomes'
 import { CheckInScreen } from '@/components/screens/CheckInScreen'
 import { ConfirmScreen } from '@/components/screens/ConfirmScreen'
 import { DetailsScreen } from '@/components/screens/DetailsScreen'
+import { FirstRunScreen } from '@/components/screens/FirstRunScreen'
 import { HomeScreen } from '@/components/screens/HomeScreen'
 import { LockScreen } from '@/components/screens/LockScreen'
 import { MomentScreen } from '@/components/screens/MomentScreen'
@@ -20,6 +22,7 @@ import { ToastRegion } from '@/components/ui/ToastRegion'
 import { ClockProvider, useClock } from '@/hooks/useClock'
 import { useCommitments } from '@/hooks/useCommitments'
 import { useKeepFieldInView } from '@/hooks/useKeepFieldInView'
+import { ModeProvider, useMode } from '@/hooks/useMode'
 import { usePlans } from '@/hooks/usePlans'
 import { useSaveFlow } from '@/hooks/useSaveFlow'
 import { useToast } from '@/hooks/useToast'
@@ -41,9 +44,12 @@ function App({
   // From /save?u=, already validated by parseReelLink.
   sharedReelUrl?: string
 }) {
-  const [view, setView] = useState<View>(
-    initialView === 'quick-save' && !sharedReelUrl ? 'save' : initialView,
-  )
+  const { mode, firstRunDone, enterDemo, exitDemo, finishFirstRun } = useMode()
+  const [view, setView] = useState<View>(() => {
+    const start = initialView === 'quick-save' && !sharedReelUrl ? 'save' : initialView
+    // A shared link goes straight to "When?"; only a plain first open shows the first run.
+    return mode === 'real' && !firstRunDone && start === 'home' ? 'first-run' : start
+  })
   // Where My week's back button returns to (it opens from every screen).
   const [weekFrom, setWeekFrom] = useState<View>('home')
   const { now, setNow } = useClock()
@@ -89,6 +95,18 @@ function App({
 
   useKeepFieldInView(frame)
 
+  // Real mode, on every tick and every open, from Home: "Did you make it?" for a plan whose
+  // evening has come (or was missed in the last 7 days), oldest first, once per plan.
+  useEffect(() => {
+    if (mode !== 'real' || view !== 'home') return
+    const due = findCatchUpCheckIn(plans, now)
+    if (!due) return
+    updatePlan(due.id, { checkInAskedAt: now })
+    setSelectedPlanId(due.id)
+    setView('checkin')
+    // updatePlan changes with plans, which is already a dependency.
+  }, [mode, view, plans, now])
+
   const openWeek = () => {
     if (view !== 'week') setWeekFrom(view)
     setView('week')
@@ -110,9 +128,11 @@ function App({
     else if (outcome === 'went') say(`Marked as going: ${title}.`)
   }
 
-  // "Did you make it?": record it, then ask about the day's next plan, if any.
+  // "Did you make it?": record it, then ask about the next plan, if any (the demo asks about
+  // the day's next plan here; real mode goes Home, where the check above asks the next one).
   const answerCheckIn = (outcome: 'went' | 'not-this-time') => {
-    const next = findCheckInPlan(recordOutcome(selectedPlan.id, outcome), now)
+    const updated = recordOutcome(selectedPlan.id, outcome)
+    const next = mode === 'demo' ? findCheckInPlan(updated, now) : undefined
     say(outcome === 'went' ? 'Saved. Glad you went.' : 'Saved. Not this time.')
     if (next) setSelectedPlanId(next.id)
     else setView('home')
@@ -160,6 +180,17 @@ function App({
 
   const renderView = () => {
     switch (view) {
+      case 'first-run':
+        return (
+          <FirstRunScreen
+            onSetUpWeek={() => {
+              finishFirstRun()
+              setWeekFrom('home')
+              setView('week')
+            }}
+            onTryDemo={enterDemo}
+          />
+        )
       case 'week':
         return (
           <MyWeekScreen
@@ -295,7 +326,18 @@ function App({
           />
         )
     }
-    return <HomeScreen plans={plans} openPlan={openPlan} navigate={setView} onWeek={openWeek} />
+    const banner = mode === 'real' ? findBannerPlan(plans, now) : undefined
+    return (
+      <HomeScreen
+        plans={plans}
+        openPlan={openPlan}
+        navigate={setView}
+        onWeek={openWeek}
+        name={mode === 'demo' ? 'Priyanshu' : undefined}
+        banner={banner}
+        onDismissBanner={() => banner && updatePlan(banner.id, { bannerDismissedFor: banner.when })}
+      />
+    )
   }
 
   return (
@@ -303,7 +345,7 @@ function App({
       <div className="phone-frame" ref={frame}>
         {renderView()}
         <ToastRegion toast={toast} onClose={closeToast} />
-        <DemoClock setNow={setDemoNow} onReset={resetDemo} />
+        {mode === 'demo' && <DemoClock setNow={setDemoNow} onReset={resetDemo} onExit={exitDemo} />}
       </div>
       <div className="desktop-note">
         <b>Gonna</b>
@@ -313,11 +355,34 @@ function App({
   )
 }
 
-// "Now" comes from one clock (see useClock); every screen reads it from there.
-export default function GonnaApp(props: Parameters<typeof App>[0]) {
+type AppProps = Parameters<typeof App>[0]
+
+// One app per mode: switching between demo and real mounts it afresh, so the two never share
+// data. "Now" comes from the mode's clock (see useClock); every screen reads it from there.
+function ModeScope(props: AppProps) {
+  const { mode } = useMode()
   return (
-    <ClockProvider>
+    <ClockProvider key={mode} mode={mode}>
       <App {...props} />
     </ClockProvider>
+  )
+}
+
+// Until the mode is known (it lives in this browser's storage), an empty frame.
+const loadingFrame = (
+  <div className="demo-stage">
+    <div className="phone-frame" />
+    <div className="desktop-note">
+      <b>Gonna</b>
+      <span>Save the plan, not just the reel.</span>
+    </div>
+  </div>
+)
+
+export default function GonnaApp(props: AppProps) {
+  return (
+    <ModeProvider loading={loadingFrame}>
+      <ModeScope {...props} />
+    </ModeProvider>
   )
 }

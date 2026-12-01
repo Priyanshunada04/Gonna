@@ -7,6 +7,8 @@
 // Env: E2E_BASE_URL (default http://localhost:3000), CHROME_PATH (default: the installed
 // Google Chrome), E2E_SCREENSHOTS (default test-results/e2e).
 // /api/analyze-reel and /api/parse-week are mocked, so nothing is sent to Anthropic.
+// Runs in demo mode (gonna.mode = demo), with the demo's storage keys (gonna.demo.*), and
+// offline: photos and fonts are served locally (offline.mjs).
 //
 // Times come from the free-time engine and the seed week (src/lib/my-week.ts, a made-up
 // student): the demo clock starts at Sun, Nov 15, 7 AM; Sun has study 1–4 PM, Mon gym 7–8,
@@ -16,6 +18,7 @@ import { mkdir, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { chromium } from 'playwright-core'
 import { myWeekReply, myWeekText } from '../../src/lib/my-week.ts'
+import { serveExternalLocally } from './offline.mjs'
 
 const base = (process.env.E2E_BASE_URL || 'http://localhost:3000').replace(/\/$/, '')
 const outDir = path.resolve(process.env.E2E_SCREENSHOTS || 'test-results/e2e')
@@ -81,11 +84,11 @@ const onlyOwnPictures = (page) =>
   )
 const storedPlanById = (page, id) =>
   page.evaluate(
-    (planId) => JSON.parse(localStorage.getItem('gonna.plans')).find(({ id }) => id === planId),
+    (planId) => JSON.parse(localStorage.getItem('gonna.demo.plans')).find(({ id }) => id === planId),
     id,
   )
 const lastPlan = (page) =>
-  page.evaluate(() => JSON.parse(localStorage.getItem('gonna.plans')).at(-1))
+  page.evaluate(() => JSON.parse(localStorage.getItem('gonna.demo.plans')).at(-1))
 
 async function saveViaLink(page, chip) {
   await page.goto(`${base}/save?u=${encodeURIComponent(reel)}`)
@@ -123,6 +126,10 @@ async function newPage({ clipboard = true, hours } = {}) {
   if (clipboard)
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base })
   const page = await context.newPage()
+  // This suite walks the demo (seed plans, sample week, demo clock); real mode has its own
+  // checks in scripts/e2e/real-time.mjs.
+  await page.addInitScript(() => localStorage.setItem('gonna.mode', 'demo'))
+  await serveExternalLocally(page)
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (msg) => msg.type() === 'error' && errors.push(msg.text()))
@@ -245,7 +252,7 @@ async function newPage({ clipboard = true, hours } = {}) {
   )
 
   const stored = await page.evaluate(async () => {
-    const plan = JSON.parse(localStorage.getItem('gonna.plans')).at(-1)
+    const plan = JSON.parse(localStorage.getItem('gonna.demo.plans')).at(-1)
     const image = new Image()
     image.src = plan.image
     await image.decode().catch(() => {})
@@ -609,10 +616,10 @@ const looksRight = (page) => page.getByRole('button', { name: 'Looks right' })
 const rowText = (page, title) =>
   page.locator('.commitment-row', { hasText: title }).first().locator('small').innerText()
 const storedWeek = (page) =>
-  page.evaluate(() => JSON.parse(localStorage.getItem('gonna.commitments')))
+  page.evaluate(() => JSON.parse(localStorage.getItem('gonna.demo.commitments')))
 const storedPlan = (page, id) =>
   page.evaluate(
-    (planId) => JSON.parse(localStorage.getItem('gonna.plans')).find(({ id }) => id === planId),
+    (planId) => JSON.parse(localStorage.getItem('gonna.demo.plans')).find(({ id }) => id === planId),
     id,
   )
 

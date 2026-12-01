@@ -1,12 +1,19 @@
 import { useClock } from '@/hooks/useClock'
+import { useMode } from '@/hooks/useMode'
 import { useStoredState } from '@/hooks/useStoredState'
 import { migratePlans, seedPlans, type Plan, type PlanOutcome } from '@/lib/plans'
+import { storageKeys } from '@/lib/storage'
 
-// The saved plans (localStorage "gonna.plans", seeded with the demo plans) and the changes
-// every screen makes to them.
+// The saved plans (localStorage "gonna.<mode>.plans"; the demo starts with the seed plans,
+// real mode empty) and the changes every screen makes to them.
 export function usePlans() {
   const { now } = useClock()
-  const [plans, setPlans] = useStoredState('gonna.plans', seedPlans, migratePlans)
+  const { mode } = useMode()
+  const [plans, setPlans] = useStoredState(
+    storageKeys(mode).plans,
+    mode === 'demo' ? seedPlans : [],
+    migratePlans,
+  )
 
   const updatePlan = (id: string, changes: Partial<Plan>) =>
     setPlans(plans.map((plan) => (plan.id === id ? { ...plan, ...changes } : plan)))

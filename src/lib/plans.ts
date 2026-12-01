@@ -53,6 +53,10 @@ export type Plan = {
   resolvedAt?: string
   // pushCount when "Keep" was tapped on "Still want this?"; it asks again after a push.
   keptAtPush?: number
+  // Real mode: when "Did you make it?" was shown (it's asked once), and the time whose Home
+  // banner got "Not now" (a moved plan shows its banner again).
+  checkInAskedAt?: string
+  bannerDismissedFor?: string
 }
 
 export type View =
@@ -67,6 +71,7 @@ export type View =
   | 'lock'
   | 'moment'
   | 'checkin'
+  | 'first-run'
 
 // The seed week is a made-up student's week (src/lib/my-week.ts), shared with the tests.
 export const seedCommitments: Commitment[] = myWeekCommitments.map(({ type, ...item }, index) => ({
@@ -233,3 +238,8 @@ export function nextWeekWhen({
   }
   return { when, freeUntil: next?.freeUntil }
 }
+
+// A new id: the time plus a short random part, so two saves in the same millisecond (or a
+// frozen clock in tests) never share one.
+export const newId = (prefix: string) =>
+  `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
