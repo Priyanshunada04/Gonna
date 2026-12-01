@@ -1,0 +1,93 @@
+.demo-clock {
+  height: var(--tap-target);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-demo-clock-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-demo-clock-surface);
+  color: var(--color-text-inverse);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  box-shadow: var(--shadow-floating);
+  backdrop-filter: blur(12px);
+}
+.clock-backdrop {
+  position: absolute;
+  z-index: 100;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  padding: var(--space-3) var(--space-3) calc(var(--space-3) + var(--safe-bottom));
+  background: var(--color-sheet-backdrop);
+}
+.clock-sheet {
+  width: 100%;
+  padding: var(--space-5);
+  border-radius: var(--radius-sheet);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sheet);
+}
+.clock-sheet-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.clock-sheet-head h2 {
+  margin-top: var(--space-1);
+  font-size: var(--font-size-xl);
+}
+.clock-sheet-head button {
+  min-height: var(--tap-target);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-subtle);
+  padding: 0 var(--space-4);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+}
+.clock-sheet > p {
+  margin: var(--space-3) 0 var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+}
+.clock-sheet label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+}
+.clock-sheet input {
+  width: 100%;
+  min-height: 50px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-field);
+  background: var(--color-field);
+  padding: 0 var(--space-3);
+  color: var(--color-text);
+  font-size: var(--font-size-md);
+}
+.reset-demo {
+  width: 100%;
+  margin-top: var(--space-2);
+  color: var(--color-danger-text);
+}
+.desktop-note {
+  position: fixed;
+  bottom: 18px;
+  left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--color-desktop-note);
+  font-size: var(--font-size-xs);
+}
+.desktop-note b {
+  color: var(--color-text-dark);
+  font-family: var(--font-heading);
+  font-size: var(--font-size-xs);
+}

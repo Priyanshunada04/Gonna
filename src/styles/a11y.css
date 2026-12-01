@@ -1,0 +1,98 @@
+/* ---------- Focus: visible on every control ---------- */
+:focus-visible {
+  outline: 3px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.moment-screen :focus-visible,
+.lock-screen :focus-visible,
+.question-card :focus-visible,
+.clarify-card :focus-visible,
+.toast :focus-visible,
+.demo-clock:focus-visible {
+  outline-color: var(--color-focus-ring-inverse);
+}
+.primary-btn:focus-visible {
+  outline-color: var(--color-focus-ring);
+}
+.moment-screen .primary-btn:focus-visible,
+.question-card .primary-btn:focus-visible {
+  outline-color: var(--color-focus-ring-inverse);
+}
+/* Fields show focus with a dark border and a ring. */
+.link-field:focus-within,
+.week-tell textarea:focus,
+.name-form input:focus,
+.clock-sheet input:focus {
+  border-color: var(--color-border-active);
+  background: var(--color-surface);
+  outline: 3px solid var(--color-focus-halo);
+  outline-offset: 0;
+}
+.link-field input:focus-visible {
+  outline: none;
+}
+.fact-row input:focus {
+  background: var(--color-surface-subtle);
+  box-shadow: var(--shadow-field-focus);
+}
+.upload-area:focus-within {
+  border-color: var(--color-border-active);
+  border-style: solid;
+  outline: 3px solid var(--color-focus-halo);
+}
+h1[tabindex='-1']:focus,
+h3[tabindex='-1']:focus {
+  outline: none;
+}
+
+/* ---------- Motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: var(--duration-reduced) !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: var(--duration-reduced) !important;
+    scroll-behavior: auto !important;
+  }
+  .mic-button.is-listening::after {
+    animation: none;
+    opacity: 1;
+  }
+  /* Still shows work is happening, without moving. */
+  .progress i {
+    width: 100%;
+    animation: none !important;
+    opacity: 0.6;
+  }
+  .primary-btn:active {
+    transform: none;
+  }
+}
+
+/* ---------- Safe areas (iPhone notch and home indicator) ---------- */
+@media (max-width: 500px) {
+  .phone-frame {
+    padding-top: var(--safe-top);
+  }
+  .screen {
+    height: 100%;
+  }
+}
+
+/* Home: the list scrolls clear of "Save a reel", which sits just above the clock band. */
+.content.has-bottom-action {
+  padding-bottom: calc(54px + var(--space-5));
+}
+/* An empty error line takes no room. */
+.week-tell .field-note:empty {
+  min-height: 0;
+  margin-top: calc(-1 * var(--space-3));
+}
+.voice-hint {
+  text-wrap: balance;
+}
+/* Grid block labels that don't fit are hidden rather than cut off. */
+.week-grid.drawn .event[data-clipped='true'] {
+  color: transparent;
+}

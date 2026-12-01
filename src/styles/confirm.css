@@ -1,0 +1,180 @@
+.reel-preview {
+  height: 172px;
+  border-radius: var(--radius-notification);
+  overflow: hidden;
+  position: relative;
+  background: var(--color-surface-inverse-raised);
+  color: var(--color-text-inverse);
+}
+.reel-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.reel-preview::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 48%;
+  background: var(--color-scrim);
+}
+.reel-overlay {
+  position: absolute;
+  z-index: 2;
+  left: 14px;
+  right: 60px;
+  bottom: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.reel-overlay span {
+  font-size: var(--font-size-xs);
+  letter-spacing: 0.14em;
+}
+.reel-overlay b {
+  font-family: var(--font-heading);
+  font-size: var(--font-size-sm);
+}
+.reel-badge {
+  position: absolute;
+  z-index: 2;
+  right: 10px;
+  top: 10px;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-badge);
+  background: var(--color-badge-on-photo);
+  font-size: var(--font-size-xs);
+}
+.facts {
+  margin: var(--space-4) 0 var(--space-5);
+  border-top: 1px solid var(--color-border);
+}
+.fact-row {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  align-items: center;
+  column-gap: var(--space-2);
+  padding: var(--space-1) 0 var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+}
+.fact-row > span {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+.fact-row input {
+  width: 100%;
+  min-height: var(--tap-target);
+  border: 0;
+  border-radius: var(--radius-input-inline);
+  outline: 0;
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  background: transparent;
+  padding: 0 var(--space-2);
+}
+.fact-row small {
+  grid-column: 2;
+  padding: 0 var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  line-height: 1.25;
+}
+.fact-row.missing small {
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+.fact-row.low-confidence > span::after {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: var(--space-1);
+  border-radius: var(--radius-round);
+  background: var(--color-warning);
+  vertical-align: middle;
+}
+.fact-row small i {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: var(--space-1);
+  border-radius: var(--radius-round);
+  background: var(--color-warning);
+}
+.analysis-error {
+  margin-bottom: var(--space-3);
+  padding: var(--space-3) var(--space-3);
+  border: 1px solid var(--color-error-border);
+  border-radius: var(--radius-field);
+  background: var(--color-accent-surface);
+  color: var(--color-error-text);
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+  font-weight: 600;
+}
+.fact-row input::placeholder {
+  color: var(--color-text-muted);
+  font-weight: 500;
+}
+.step-label {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 800;
+  letter-spacing: 0.14em;
+}
+.when-section h2 {
+  font-size: var(--font-size-xl);
+  margin: var(--space-1) 0 var(--space-3);
+}
+.suggestions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-2);
+}
+.suggestion-chip {
+  min-height: 62px;
+  padding: var(--space-2) var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-chip);
+  background: var(--color-surface);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-1);
+}
+.suggestion-chip b {
+  font-size: var(--font-size-sm);
+}
+.suggestion-chip small {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+.suggestion-chip.selected {
+  background: var(--color-surface-inverse);
+  color: var(--color-text-inverse);
+  border-color: var(--color-border-inverse);
+}
+.suggestion-chip.selected small {
+  color: var(--color-accent);
+}
+.secondary-chips {
+  display: flex;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 var(--space-4);
+}
+.secondary-chips button {
+  min-height: var(--tap-target);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-subtle);
+  padding: 0 var(--space-4);
+  font-size: var(--font-size-sm);
+}
+.secondary-chips button.active {
+  background: var(--color-surface-inverse-raised);
+  color: var(--color-text-inverse);
+}
