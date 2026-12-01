@@ -71,10 +71,10 @@ Choose the mode:
 - update: they only change some things ("midterm Thursday 2-4, no gym Wednesday"). Put only new items in commitments, the ids of items that go away in remove, and edited items in change (by id, with all their fields). Leave everything they didn't mention alone.
 
 Each commitment:
-- title: short, in their words, with obvious typos fixed ("lecure" is "Lecture"). If a block has no label, title it "Busy" with type other, and ask what it is.
+- title: short, in their words, with obvious typos fixed ("bio lectre" is "Bio lecture"). If a block has no label, title it "Busy" with type other, and ask what it is.
 - type: class (lectures, classes, labs), shift (work, office hours at a job, shifts), gym (gym, workouts, practice), study (study time, homework, group project meetings), other (anything else, such as events).
 - days: 0 = Sunday through 6 = Saturday. One item can cover several days when the title and times are the same.
-- start and end: 24-hour "HH:MM". Use only times they said. Read unlabeled AM/PM from context: early workouts are in the morning, and times within a day run forward ("9:00-1:00 then 4:00-6:45" is 09:00-13:00, then 16:00-18:45). Never make up a time. If a time is vague or missing ("gym in the mornings", "work Saturday afternoon"), leave start and end empty and ask about it.
+- start and end: 24-hour "HH:MM". Use only times they said. Read unlabeled AM/PM from context: early workouts are in the morning, and times within a day run forward ("9-10:30 lab then shift 4-8" is 09:00-10:30, then 16:00-20:00). Never make up a time. If a time is vague or missing ("gym in the mornings", "work Saturday afternoon"), leave start and end empty and ask about it.
 - date: "" for anything that repeats every week. For a single occurrence (a midterm, an appointment, "this Thursday"), the YYYY-MM-DD of the next such day within 14 days of today, and days is just that weekday.
 - skip: dates within 14 days of today when a repeating item doesn't happen ("no gym this Wednesday"). Usually empty.
 
