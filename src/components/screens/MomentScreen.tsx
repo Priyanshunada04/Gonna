@@ -14,10 +14,10 @@ import {
   reelHref,
   type View,
 } from '@/lib/plans'
+import { useClock } from '@/hooks/useClock'
 
 export function MomentScreen({
   plan,
-  now,
   commitments,
   onOutcome,
   onPush,
@@ -25,20 +25,20 @@ export function MomentScreen({
   onWeek,
 }: {
   plan: Plan
-  now: string
   commitments: Commitment[]
   onOutcome: (outcome: PlanOutcome) => void
   onPush: () => void
   navigate: (view: View) => void
   onWeek: () => void
 }) {
+  const { now } = useClock()
   const isNow =
     !!plan.when &&
     Math.abs(parseLocal(plan.when).getTime() - parseLocal(now).getTime()) < 3 * 60 * 60 * 1000
   const freeUntil = plan.detail ? null : planFreeUntil(plan, commitments)
   return (
     <div className="screen moment-screen">
-      <StatusBar dark now={now} />
+      <StatusBar dark />
       <main className="moment-content">
         <div className="moment-top">
           <div className="wordmark inverse">

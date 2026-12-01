@@ -8,7 +8,6 @@ import { type WhenKey, WhenPicker } from '@/components/ui/WhenPicker'
 import { type WhenChoice } from '@/lib/plans'
 
 export function QuickSaveScreen({
-  now,
   reelUrl,
   suggestions,
   weekend,
@@ -16,7 +15,6 @@ export function QuickSaveScreen({
   onBack,
   onWeek,
 }: {
-  now: string
   reelUrl: string
   suggestions: Suggestion[]
   weekend: Suggestion | null
@@ -34,7 +32,7 @@ export function QuickSaveScreen({
   }
   return (
     <div className="screen">
-      <StatusBar now={now} />
+      <StatusBar />
       <Header title="Save a reel" onBack={onBack} onWeek={onWeek} />
       <main className="content quick-save-content">
         <ReelLinkCard href={reelUrl} />

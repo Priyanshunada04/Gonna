@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { WeekClashView } from '@/components/ui/WeekClashCard'
+import { useClock } from '@/hooks/useClock'
 import { useStoredState } from '@/hooks/useStoredState'
 import { findNewClashes, parseOpenHours, suggestTimes } from '@/lib/free-time'
 import {
@@ -13,16 +14,15 @@ import {
 // My week (localStorage "gonna.commitments", seeded with the sample week) and the plans a
 // week change now clashes with, asked about one at a time. Nothing moves without "Move".
 export function useCommitments({
-  now,
   plans,
   updatePlan,
   say,
 }: {
-  now: string
   plans: Plan[]
   updatePlan: (id: string, changes: Partial<Plan>) => void
   say: (message: string, undo?: () => void) => void
 }) {
+  const { now } = useClock()
   // After a week change: plans that now run into it, asked about one at a time on My week.
   const [weekClashes, setWeekClashes] = useState<{ planId: string; commitment: string }[]>([])
   const [commitments, setCommitments] = useStoredState('gonna.commitments', seedCommitments)

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useClock } from '@/hooks/useClock'
 import {
   findTimeClash,
   parseOpenHours,
@@ -26,7 +27,6 @@ import {
 // a better one.
 export function useSaveFlow({
   sharedReelUrl,
-  now,
   plans,
   setPlans,
   updatePlan,
@@ -36,7 +36,6 @@ export function useSaveFlow({
   setSelectedPlanId,
 }: {
   sharedReelUrl?: string
-  now: string
   plans: Plan[]
   setPlans: (plans: Plan[]) => void
   updatePlan: (id: string, changes: Partial<Plan>) => void
@@ -45,6 +44,7 @@ export function useSaveFlow({
   setView: (view: View) => void
   setSelectedPlanId: (id: string) => void
 }) {
+  const { now } = useClock()
   // The reel being saved, from /save?u= or the link screen. Cleared once the plan exists.
   const [reelUrl, setReelUrl] = useState(sharedReelUrl ?? '')
   // The just-saved plan the details step (screenshot or name) is filling in.

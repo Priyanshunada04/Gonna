@@ -7,13 +7,11 @@ import { partOfDay, type Plan, planName } from '@/lib/plans'
 
 // "Did you make it?": at 8 PM on a plan's day when no outcome was recorded (findCheckInPlan).
 export function CheckInScreen({
-  now,
   plan,
   onAnswer,
   onLater,
   onWeek,
 }: {
-  now: string
   plan: Plan & { when: string }
   onAnswer: (outcome: 'went' | 'not-this-time') => void
   // "Not now": back Home, nothing recorded.
@@ -22,7 +20,7 @@ export function CheckInScreen({
 }) {
   return (
     <div className="screen">
-      <StatusBar now={now} />
+      <StatusBar />
       <Header onWeek={onWeek} />
       <main className="content centered-content">
         <PlanPicture

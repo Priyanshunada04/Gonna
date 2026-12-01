@@ -1,9 +1,11 @@
+import { useClock } from '@/hooks/useClock'
 import { useStoredState } from '@/hooks/useStoredState'
 import { migratePlans, seedPlans, type Plan, type PlanOutcome } from '@/lib/plans'
 
 // The saved plans (localStorage "gonna.plans", seeded with the demo plans) and the changes
 // every screen makes to them.
-export function usePlans(now: string) {
+export function usePlans() {
+  const { now } = useClock()
   const [plans, setPlans] = useStoredState('gonna.plans', seedPlans, migratePlans)
 
   const updatePlan = (id: string, changes: Partial<Plan>) =>

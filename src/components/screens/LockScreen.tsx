@@ -10,18 +10,18 @@ import {
   savedDayLabel,
   type View,
 } from '@/lib/plans'
+import { useClock } from '@/hooks/useClock'
 
 export function LockScreen({
-  now,
   plan,
   commitments,
   navigate,
 }: {
-  now: string
   plan: Plan
   commitments: Commitment[]
   navigate: (view: View) => void
 }) {
+  const { now } = useClock()
   const freeUntil = planFreeUntil(plan, commitments)
   // Only the parts that are known: "You saved this today · Mission · you're free until 7:00 PM"
   const body = [
@@ -34,7 +34,7 @@ export function LockScreen({
   return (
     <div className="screen lock-screen">
       <div className="lock-wallpaper" />
-      <StatusBar dark now={now} />
+      <StatusBar dark />
       <main className="lock-content">
         <div className="lock-icon" aria-hidden="true">
           <Icon name="clock" size={22} />

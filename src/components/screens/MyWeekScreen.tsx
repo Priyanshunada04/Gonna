@@ -24,11 +24,11 @@ import {
   parseWeekURL,
   toWeekItem,
 } from '@/lib/week'
+import { useClock } from '@/hooks/useClock'
 
 export type WeekDraft = { reply: WeekReply; base: CurrentWeekItem[]; idPrefix: string }
 
 export function MyWeekScreen({
-  now,
   commitments,
   onApply,
   onRemove,
@@ -38,7 +38,6 @@ export function MyWeekScreen({
   onKeepClash,
   onBack,
 }: {
-  now: string
   commitments: Commitment[]
   // "Looks right" on what parse-week heard.
   onApply: (value: Commitment[]) => void
@@ -49,6 +48,7 @@ export function MyWeekScreen({
   onKeepClash: () => void
   onBack: () => void
 }) {
+  const { now } = useClock()
   const today = datePart(now)
   const [text, setText] = useState('')
   const [reading, setReading] = useState(false)
@@ -144,7 +144,7 @@ export function MyWeekScreen({
     // Separate keys, so switching between the draft and the week starts at the top.
     return (
       <div className="screen" key="week-draft">
-        <StatusBar now={now} />
+        <StatusBar />
         <Header title="My week" onBack={() => setDraft(null)} />
         <main className="content week-content week-draft">
           <div>
@@ -230,7 +230,7 @@ export function MyWeekScreen({
 
   return (
     <div className="screen" key="week">
-      <StatusBar now={now} />
+      <StatusBar />
       <Header title="My week" onBack={onBack} />
       <main className="content my-week-content">
         {clash && <WeekClashCard clash={clash} onMove={onMoveClash} onKeep={onKeepClash} />}

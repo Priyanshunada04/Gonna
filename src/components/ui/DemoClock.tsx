@@ -2,16 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 import { Icon } from '@/components/ui/Icon'
 import { PrimaryButton } from '@/components/ui/PrimaryButton'
 import { formatPlanTime } from '@/lib/plans'
+import { useClock } from '@/hooks/useClock'
 
 export function DemoClock({
-  now,
   setNow,
   onReset,
 }: {
-  now: string
   setNow: (value: string) => void
   onReset: () => void
 }) {
+  const { now } = useClock()
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState(now)
   const pill = useRef<HTMLButtonElement>(null)

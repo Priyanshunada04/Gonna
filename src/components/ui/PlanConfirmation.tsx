@@ -1,17 +1,11 @@
 import { Icon } from '@/components/ui/Icon'
 import { checkInTime, formatPlanTime } from '@/lib/plans'
+import { useClock } from '@/hooks/useClock'
 
 // "Saved for Sat, Nov 21, 4 PM. I'll check in at 3:30 PM." (check-in left out once it's
 // passed). A Someday plan has no time and no check-in.
-export function PlanConfirmation({
-  lead,
-  when,
-  now,
-}: {
-  lead: string
-  when: string | null
-  now: string
-}) {
+export function PlanConfirmation({ lead, when }: { lead: string; when: string | null }) {
+  const { now } = useClock()
   const checkIn = when && checkInTime(when, now)
   return (
     <div className="saved-note" role="status">

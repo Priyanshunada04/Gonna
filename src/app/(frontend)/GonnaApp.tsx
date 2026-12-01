@@ -17,7 +17,7 @@ import { ScreenshotScreen } from '@/components/screens/ScreenshotScreen'
 import { StillWantScreen } from '@/components/screens/StillWantScreen'
 import { DemoClock } from '@/components/ui/DemoClock'
 import { ToastRegion } from '@/components/ui/ToastRegion'
-import { useStoredState } from '@/hooks/useStoredState'
+import { ClockProvider, useClock } from '@/hooks/useClock'
 import { useCommitments } from '@/hooks/useCommitments'
 import { useKeepFieldInView } from '@/hooks/useKeepFieldInView'
 import { usePlans } from '@/hooks/usePlans'
@@ -46,11 +46,11 @@ function App({
   )
   // Where My week's back button returns to (it opens from every screen).
   const [weekFrom, setWeekFrom] = useState<View>('home')
-  const [now, setNow] = useStoredState('gonna.now', seedNow)
+  const { now, setNow } = useClock()
   const { toast, say, closeToast } = useToast()
-  const { plans, setPlans, updatePlan, recordOutcome, restoreOutcome } = usePlans(now)
+  const { plans, setPlans, updatePlan, recordOutcome, restoreOutcome } = usePlans()
   const { commitments, changeWeek, removeCommitment, weekClash, answerWeekClash, resetWeek } =
-    useCommitments({ now, plans, updatePlan, say })
+    useCommitments({ plans, updatePlan, say })
   const [selectedPlanId, setSelectedPlanId] = useState(seedPlans[0].id)
   const {
     reelUrl,
@@ -69,7 +69,6 @@ function App({
     resetSaveFlow,
   } = useSaveFlow({
     sharedReelUrl,
-    now,
     plans,
     setPlans,
     updatePlan,
@@ -164,7 +163,6 @@ function App({
       case 'week':
         return (
           <MyWeekScreen
-            now={now}
             commitments={commitments}
             onApply={(next) => {
               changeWeek(next)
@@ -184,7 +182,6 @@ function App({
       case 'save':
         return (
           <SaveScreen
-            now={now}
             initialLink={reelUrl}
             onContinue={(link) => {
               setReelUrl(link)
@@ -201,7 +198,6 @@ function App({
         if (!reelUrl) break
         return (
           <QuickSaveScreen
-            now={now}
             reelUrl={reelUrl}
             suggestions={suggestTimes({ now, commitments, plans })}
             weekend={suggestThisWeekend({ now, commitments, plans })}
@@ -215,7 +211,6 @@ function App({
         if (!reschedule || !plan) break
         return (
           <RescheduleScreen
-            now={now}
             plan={plan}
             clash={reschedule.clash}
             suggestion={reschedule.suggestion}
@@ -233,7 +228,6 @@ function App({
         if (!detailsPlan) break
         return (
           <DetailsScreen
-            now={now}
             plan={detailsPlan}
             onScreenshot={() => setView('add-screenshot')}
             onName={(name) => finishDetails({ title: name }, `Saved as “${name}”.`)}
@@ -246,7 +240,6 @@ function App({
         return (
           <ScreenshotScreen
             navigate={setView}
-            now={now}
             plan={detailsPlan}
             onWeek={openWeek}
             onAnalyzed={onAnalyzed}
@@ -257,7 +250,6 @@ function App({
         return (
           <ConfirmScreen
             navigate={setView}
-            now={now}
             onSave={saveDetails}
             extraction={extraction}
             analysisFailed={analysisFailed}
@@ -266,14 +258,11 @@ function App({
           />
         )
       case 'lock':
-        return (
-          <LockScreen navigate={setView} now={now} plan={selectedPlan} commitments={commitments} />
-        )
+        return <LockScreen navigate={setView} plan={selectedPlan} commitments={commitments} />
       case 'checkin':
         if (selectedPlan.outcome !== 'planned' || !selectedPlan.when) break
         return (
           <CheckInScreen
-            now={now}
             plan={{ ...selectedPlan, when: selectedPlan.when }}
             onAnswer={answerCheckIn}
             onLater={() => setView('home')}
@@ -284,7 +273,6 @@ function App({
         if (asksStillWant(selectedPlan))
           return (
             <StillWantScreen
-              now={now}
               plan={selectedPlan}
               cleared={monthStats(plans, now).cleared}
               onKeep={() => {
@@ -299,7 +287,6 @@ function App({
         return (
           <MomentScreen
             plan={selectedPlan}
-            now={now}
             commitments={commitments}
             navigate={setView}
             onOutcome={resolvePlan}
@@ -308,15 +295,7 @@ function App({
           />
         )
     }
-    return (
-      <HomeScreen
-        now={now}
-        plans={plans}
-        openPlan={openPlan}
-        navigate={setView}
-        onWeek={openWeek}
-      />
-    )
+    return <HomeScreen plans={plans} openPlan={openPlan} navigate={setView} onWeek={openWeek} />
   }
 
   return (
@@ -324,7 +303,7 @@ function App({
       <div className="phone-frame" ref={frame}>
         {renderView()}
         <ToastRegion toast={toast} onClose={closeToast} />
-        <DemoClock now={now} setNow={setDemoNow} onReset={resetDemo} />
+        <DemoClock setNow={setDemoNow} onReset={resetDemo} />
       </div>
       <div className="desktop-note">
         <b>Gonna</b>
@@ -334,4 +313,11 @@ function App({
   )
 }
 
-export default App
+// "Now" comes from one clock (see useClock); every screen reads it from there.
+export default function GonnaApp(props: Parameters<typeof App>[0]) {
+  return (
+    <ClockProvider>
+      <App {...props} />
+    </ClockProvider>
+  )
+}

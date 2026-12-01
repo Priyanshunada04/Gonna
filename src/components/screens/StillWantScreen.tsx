@@ -6,7 +6,6 @@ import { parseLocal, type Plan, savedPlaceholderTitle } from '@/lib/plans'
 // "Still want this?": on the moment card once a plan has been pushed 3 times (asksStillWant).
 // Keep and Let it go carry equal weight.
 export function StillWantScreen({
-  now,
   plan,
   cleared,
   onKeep,
@@ -14,7 +13,6 @@ export function StillWantScreen({
   onLater,
   onWeek,
 }: {
-  now: string
   plan: Plan
   cleared: number // plans let go this month
   onKeep: () => void
@@ -29,7 +27,7 @@ export function StillWantScreen({
   const name = plan.title === savedPlaceholderTitle ? 'This reel' : plan.title
   return (
     <div className="screen">
-      <StatusBar now={now} />
+      <StatusBar />
       <Header onWeek={onWeek} />
       <main className="content centered-content still-content">
         <PlanPicture plan={plan} className="still-photo" label={`Moved ${plan.pushCount} times`} />

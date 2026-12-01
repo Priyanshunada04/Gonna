@@ -7,14 +7,12 @@ import { StatusBar } from '@/components/ui/StatusBar'
 import { type Plan } from '@/lib/plans'
 
 export function DetailsScreen({
-  now,
   plan,
   onScreenshot,
   onName,
   onSkip,
   onWeek,
 }: {
-  now: string
   plan: Plan
   onScreenshot: () => void
   onName: (name: string) => void
@@ -25,10 +23,10 @@ export function DetailsScreen({
   const [name, setName] = useState('')
   return (
     <div className="screen">
-      <StatusBar now={now} />
+      <StatusBar />
       <Header onWeek={onWeek} />
       <main className="content details-content">
-        <PlanConfirmation lead="Saved for" when={plan.when} now={now} />
+        <PlanConfirmation lead="Saved for" when={plan.when} />
         <div>
           <span className="step-label">OPTIONAL</span>
           <h1>Want Gonna to fill in the details?</h1>

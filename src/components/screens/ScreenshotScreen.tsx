@@ -12,13 +12,11 @@ import { makeScreenshotThumbnail, prepareScreenshotUpload } from '@/lib/screensh
 // Optional, after the plan is saved: a screenshot Gonna reads to fill in the details.
 export function ScreenshotScreen({
   navigate,
-  now,
   plan,
   onAnalyzed,
   onWeek,
 }: {
   navigate: (view: View) => void
-  now: string
   plan: Plan
   onWeek: () => void
   onAnalyzed: (result: ReelExtraction, failed: boolean, preview: string, thumbnail: string) => void
@@ -58,7 +56,7 @@ export function ScreenshotScreen({
   }
   return (
     <div className="screen">
-      <StatusBar now={now} />
+      <StatusBar />
       <Header title="Add details" onBack={() => navigate('details')} onWeek={onWeek} />
       <main className="content save-content">
         <div>

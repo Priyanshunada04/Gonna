@@ -8,13 +8,11 @@ import { StatusBar } from '@/components/ui/StatusBar'
 // The one way into saving: a reel link, from /save?u= or pasted here. Continue goes to
 // the same "When do you want to go?" screen either way.
 export function SaveScreen({
-  now,
   initialLink,
   onContinue,
   onBack,
   onWeek,
 }: {
-  now: string
   initialLink: string
   onContinue: (reelUrl: string) => void
   onBack: () => void
@@ -42,7 +40,7 @@ export function SaveScreen({
 
   return (
     <div className="screen">
-      <StatusBar now={now} />
+      <StatusBar />
       <Header title="Save a reel" onBack={onBack} onWeek={onWeek} />
       <main className="content save-content">
         <div>

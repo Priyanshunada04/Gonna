@@ -1,6 +1,8 @@
-import { formatTime, seedNow } from '@/lib/plans'
+import { formatTime } from '@/lib/plans'
+import { useClock } from '@/hooks/useClock'
 
-export function StatusBar({ dark = false, now = seedNow }: { dark?: boolean; now?: string }) {
+export function StatusBar({ dark = false }: { dark?: boolean }) {
+  const { now } = useClock()
   return (
     <div className={`status-bar ${dark ? 'status-dark' : ''}`}>
       <span>{formatTime(now)}</span>

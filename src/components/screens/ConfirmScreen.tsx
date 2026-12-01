@@ -15,7 +15,6 @@ import {
 export function ConfirmScreen({
   onSave,
   navigate,
-  now,
   extraction,
   analysisFailed,
   screenshotPreview,
@@ -24,7 +23,6 @@ export function ConfirmScreen({
   onWeek: () => void
   onSave: (values: EditableExtraction) => void
   navigate: (view: View) => void
-  now: string
   extraction: ReelExtraction
   analysisFailed: boolean
   screenshotPreview: string
@@ -48,7 +46,7 @@ export function ConfirmScreen({
   }
   return (
     <div className="screen">
-      <StatusBar now={now} />
+      <StatusBar />
       <Header title="Check the details" onBack={() => navigate('add-screenshot')} onWeek={onWeek} />
       <main className="content confirm-content">
         {analysisFailed && (

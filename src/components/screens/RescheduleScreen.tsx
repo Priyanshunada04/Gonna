@@ -20,7 +20,6 @@ export function clashHeadline(name: string, clash: TimeClash, type?: string) {
 
 // Shown after details are added, only when the chosen time clashes with them.
 export function RescheduleScreen({
-  now,
   plan,
   clash,
   suggestion,
@@ -28,7 +27,6 @@ export function RescheduleScreen({
   onKeep,
   onWeek,
 }: {
-  now: string
   plan: Plan
   clash: TimeClash
   suggestion: Suggestion
@@ -38,7 +36,7 @@ export function RescheduleScreen({
 }) {
   return (
     <div className="screen">
-      <StatusBar now={now} />
+      <StatusBar />
       <Header onWeek={onWeek} />
       <main className="content details-content reschedule-content">
         <div>

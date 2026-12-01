@@ -4,20 +4,20 @@ import { PlanRow } from '@/components/ui/PlanRow'
 import { PrimaryButton } from '@/components/ui/PrimaryButton'
 import { StatusBar } from '@/components/ui/StatusBar'
 import { formatDay, formatPlanTime, parseLocal, type Plan, planMeta, type View } from '@/lib/plans'
+import { useClock } from '@/hooks/useClock'
 
 export function HomeScreen({
-  now,
   plans,
   openPlan,
   navigate,
   onWeek,
 }: {
-  now: string
   plans: Plan[]
   openPlan: (id: string) => void
   navigate: (view: View) => void
   onWeek: () => void
 }) {
+  const { now } = useClock()
   const planned = plans.filter((plan) => plan.outcome === 'planned')
   const activePlans = planned
     .filter((plan): plan is Plan & { when: string } => !!plan.when)
@@ -30,7 +30,7 @@ export function HomeScreen({
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
   return (
     <div className="screen">
-      <StatusBar now={now} />
+      <StatusBar />
       <Header onWeek={onWeek} />
       <main className="content home-content has-bottom-action">
         <div className="home-title">
