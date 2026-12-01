@@ -191,7 +191,7 @@ const isType = (value: unknown): value is CommitmentType =>
   (commitmentTypes as readonly unknown[]).includes(value)
 
 // Every clock time written in `text`, as the "HH:MM" values it could mean: "9:30" could be
-// 09:30 or 21:30, "7pm" only 19:00. "CSC648" or "2026" aren't times.
+// 09:30 or 21:30, "7pm" only 19:00. "BIO210" or "2026" aren't times.
 export function writtenTimes(text: string) {
   const times = new Set<string>()
   const pattern = /(?<![\w:.])(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?m\.?|p\.?m\.?)?(?![\w:]|\.\d)/gi

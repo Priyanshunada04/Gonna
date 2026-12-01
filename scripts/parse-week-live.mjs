@@ -1,7 +1,7 @@
-// By hand only: sends the real week (src/lib/my-week.ts) to POST /api/parse-week, which calls
+// By hand only: sends the sample week (src/lib/my-week.ts) to POST /api/parse-week, which calls
 // Claude with ANTHROPIC_API_KEY (a real, billed request), and checks the reply against the
 // fixture: the same commitments (days, times, types) and one question about the unlabeled
-// Wednesday 9 AM–1 PM block. Kept out of `pnpm test`.
+// Wednesday 1–3 PM block. Kept out of `pnpm test`.
 //
 //   pnpm dev                              # in another terminal, with .env.local
 //   node scripts/parse-week-live.mjs
@@ -19,7 +19,8 @@ const check = (label, ok, detail = '') => {
 const started = Date.now()
 const response = await fetch(`${base}/api/parse-week`, {
   method: 'POST',
-  headers: { 'content-type': 'application/json' },
+  // The API only answers Gonna's own pages (src/lib/api-guard.ts).
+  headers: { 'content-type': 'application/json', origin: new URL(base).origin },
   body: JSON.stringify({ text: myWeekText, today: '2026-11-15', current: [] }),
 })
 const reply = await response.json()
@@ -45,7 +46,7 @@ check(
 )
 check(
   'gym is in the morning',
-  reply.commitments.some((item) => item.type === 'gym' && item.start === '06:30'),
+  reply.commitments.some((item) => item.type === 'gym' && item.start === '07:00'),
 )
 check(
   'no one-offs or skips',
@@ -58,7 +59,7 @@ if (question) {
   const target = reply.commitments[Number(question.target.replace('new:', ''))]
   check('about a missing label, not a time', question.kind === 'label', question.kind)
   check(
-    'about the Wednesday 9 AM–1 PM block',
+    'about the Wednesday 1–3 PM block',
     !!target &&
       JSON.stringify(target.days) === JSON.stringify(myWeekQuestionAbout.days) &&
       target.start === myWeekQuestionAbout.start &&

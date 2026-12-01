@@ -204,7 +204,7 @@ async function makeScreenshotThumbnail(file: File): Promise<string> {
   }
 }
 
-// The seed week is a real one (src/lib/my-week.ts), shared with the free-time tests.
+// The seed week is a made-up student's week (src/lib/my-week.ts), shared with the tests.
 const seedCommitments: Commitment[] = myWeekCommitments.map(({ type, ...item }, index) => ({
   ...item,
   id: `week-${index}`,

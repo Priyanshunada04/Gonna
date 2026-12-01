@@ -42,10 +42,11 @@ const gymId = 'week-0'
 
 describe('writtenTimes', () => {
   test('reads each time with both meanings unless AM/PM is given', () => {
-    const times = writtenTimes('office from 9:00-1:00 then 4:00-6:45 CSC648 lecture')
+    const times = writtenTimes('office from 9:00-1:00 then 4:00-6:45 BIO210 lecture')
     for (const time of ['09:00', '21:00', '01:00', '13:00', '04:00', '16:00', '06:45', '18:45'])
       assert.ok(times.has(time), time)
-    assert.ok(!times.has('06:00') && !times.has('18:00'), 'CSC648 is not a time')
+    for (const time of ['02:00', '10:00', '14:00', '22:00'])
+      assert.ok(!times.has(time), `BIO210 is not a time (${time})`)
     assert.deepEqual([...writtenTimes('1:00pm-4:00pm')], ['13:00', '16:00'])
     assert.deepEqual([...writtenTimes('7am')], ['07:00'])
     assert.deepEqual([...writtenTimes('Midterm Thursday 2–4')].sort(), [
@@ -59,7 +60,7 @@ describe('writtenTimes', () => {
   })
 })
 
-describe('checkWeekReply: my real week', () => {
+describe('checkWeekReply: the sample week', () => {
   const request = { text: myWeekText, today, current: [] }
 
   test('the expected reply passes, unchanged', () => {
@@ -83,27 +84,27 @@ describe('checkWeekReply: my real week', () => {
   })
 
   test('gym as PM is a guess the text does not support', () => {
-    // "6:30-7:30" allows 18:30, so this passes the time check: AM/PM from context is the
+    // "7-8" allows 19:00, so this passes the time check: AM/PM from context is the
     // model's job, and the live script checks it.
     const evening = clone(myWeekReply)
-    evening.commitments[0] = { ...evening.commitments[0], start: '18:30', end: '19:30' }
+    evening.commitments[0] = { ...evening.commitments[0], start: '19:00', end: '20:00' }
     assert.ok(checkWeekReply(evening, request))
     // A time that isn't in the text at all is rejected.
     const made_up = clone(myWeekReply)
-    made_up.commitments[0] = { ...made_up.commitments[0], start: '06:00', end: '07:00' }
+    made_up.commitments[0] = { ...made_up.commitments[0], start: '06:30', end: '07:30' }
     assert.equal(checkWeekReply(made_up, request), null)
   })
 
   test('applying it, with and without the answer', () => {
     const checked = checkWeekReply(clone(myWeekReply), request)!
     const plain = applyWeekReply([], checked, null, 'n')
-    assert.equal(plain.week.length, 10)
-    assert.equal(plain.week[5].title, 'Busy')
-    assert.deepEqual([...plain.changed], ['n-5'])
-    const answered = applyWeekReply([], checked, checked.question!.answers[0], 'n')
+    assert.equal(plain.week.length, 11)
+    assert.equal(plain.week[6].title, 'Busy')
+    assert.deepEqual([...plain.changed], ['n-6'])
+    const answered = applyWeekReply([], checked, checked.question!.answers[1], 'n')
     assert.deepEqual(
-      { title: answered.week[5].title, type: answered.week[5].type },
-      { title: 'Office', type: 'shift' },
+      { title: answered.week[6].title, type: answered.week[6].type },
+      { title: 'Library shift', type: 'shift' },
     )
   })
 })
@@ -134,7 +135,7 @@ describe('checkWeekReply: rules', () => {
     target: gymId,
     answers: [
       answer('Just this Wednesday', { skip: ['2026-11-18'] }),
-      answer('Every Wednesday', { days: [1, 2, 4] }),
+      answer('Every Wednesday', { days: [1, 5] }),
       answer('Keep gym'),
     ],
   }
@@ -147,11 +148,11 @@ describe('checkWeekReply: rules', () => {
     assert.ok(checked)
     assert.equal(needsAnswer(checked), true)
     const thisWeek = applyWeekReply(current, checked, checked.question!.answers[0], 'n')
-    assert.equal(thisWeek.week.length, 11)
+    assert.equal(thisWeek.week.length, 12)
     assert.deepEqual(thisWeek.week.find(({ id }) => id === gymId)?.skip, ['2026-11-18'])
     assert.deepEqual([...thisWeek.changed].sort(), ['n-0', gymId])
     const everyWeek = applyWeekReply(current, checked, checked.question!.answers[1], 'n')
-    assert.deepEqual(everyWeek.week.find(({ id }) => id === gymId)?.days, [1, 2, 4])
+    assert.deepEqual(everyWeek.week.find(({ id }) => id === gymId)?.days, [1, 5])
     const keep = applyWeekReply(current, checked, checked.question!.answers[2], 'n')
     assert.deepEqual(
       keep.week.find(({ id }) => id === gymId),
@@ -176,7 +177,8 @@ describe('checkWeekReply: rules', () => {
   test('a skipped date must be one of the item’s days', () => {
     const wrongDay = {
       ...noGymWednesday,
-      answers: [answer('Friday', { skip: ['2026-11-20'] }), ...noGymWednesday.answers.slice(1)],
+      // Gym is Mon, Wed, Fri; Thursday isn't one of its days.
+      answers: [answer('Thursday', { skip: ['2026-11-19'] }), ...noGymWednesday.answers.slice(1)],
     }
     assert.equal(checkWeekReply(update({ question: wrongDay }), request), null)
   })
@@ -184,17 +186,17 @@ describe('checkWeekReply: rules', () => {
   test('ids must be in the current week; replace can’t remove or change', () => {
     assert.equal(checkWeekReply(update({ remove: ['nope'] }), request), null)
     assert.ok(checkWeekReply(update({ remove: [gymId] }), request))
-    const edited = { ...current[1], title: 'Office hours' }
+    const edited = { ...current[1], title: 'Biology lecture' }
     assert.ok(checkWeekReply(update({ change: [edited] }), request))
     assert.equal(checkWeekReply(update({ change: [{ ...edited, id: 'nope' }] }), request), null)
     assert.equal(checkWeekReply({ ...update({ remove: [gymId] }), mode: 'replace' }, request), null)
   })
 
   test('a changed item may keep times from the current week', () => {
-    // "rename office to work": no times in the text, but they're already in the week.
-    const renamed = { ...current[1], title: 'Work' }
+    // "rename bio lecture to biology": no times in the text, but they're already in the week.
+    const renamed = { ...current[1], title: 'Biology' }
     assert.ok(
-      checkWeekReply(update({ change: [renamed] }), { ...request, text: 'rename office to work' }),
+      checkWeekReply(update({ change: [renamed] }), { ...request, text: 'rename bio lecture to biology' }),
     )
   })
 
@@ -299,7 +301,7 @@ describe('checkWeekRequest', () => {
   test('accepts the app’s request and trims the text', () => {
     const checked = checkWeekRequest({ text: `  ${myWeekText}  `, today, current })
     assert.equal(checked?.text, myWeekText)
-    assert.equal(checked?.current.length, 10)
+    assert.equal(checked?.current.length, 11)
   })
 
   test('rejects empty or long text, bad dates and bad items', () => {

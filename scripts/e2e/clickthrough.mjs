@@ -8,9 +8,10 @@
 // Google Chrome), E2E_SCREENSHOTS (default test-results/e2e).
 // /api/analyze-reel and /api/parse-week are mocked, so nothing is sent to Anthropic.
 //
-// Times come from the free-time engine and the seed week (src/lib/my-week.ts): the demo
-// clock starts at Sun, Nov 15, 7 AM; Sun has study 1–4 PM, Mon office 9–1 and a lecture
-// 4–6:45 PM, Tue a lecture 9:30–12:30, Thu office 1–5 PM.
+// Times come from the free-time engine and the seed week (src/lib/my-week.ts, a made-up
+// student): the demo clock starts at Sun, Nov 15, 7 AM; Sun has study 1–4 PM, Mon gym 7–8,
+// a bio lecture 10–11:30 and a library shift 2–6 PM, Tue a stats lab 9–10:30 and calc
+// 12:30–2, Thu the same classes and nothing after 2 PM.
 import { mkdir, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { chromium } from 'playwright-core'
@@ -31,8 +32,8 @@ const analysis = (hours = '8 AM–5 PM') => ({
 // The three suggestions for the seed week at the start of the demo.
 const seedSuggestions = [
   'Today 8 AM · free until 1 PM',
-  'Tomorrow 1 PM · free until 4 PM',
-  'Tue 8 AM · free until 9:30 AM',
+  'Tomorrow 8 AM · free until 10 AM',
+  'Tue 10:30 AM · free until 12:30 PM',
 ]
 
 let failures = 0
@@ -198,17 +199,18 @@ async function newPage({ clipboard = true, hours } = {}) {
   check('back to link screen keeps link', (await page.inputValue('#reel-link')) === reel)
   await continueBtn.click()
 
-  await page.getByRole('button', { name: /Tue 8 AM/ }).click()
+  await page.getByRole('button', { name: /Tue 10:30 AM/ }).click()
   check(
     'hint spells out the choice',
-    (await text(page, '.when-hint')) === 'Tue, Nov 17, 8 AM · free until 9:30 AM',
+    (await text(page, '.when-hint')) === 'Tue, Nov 17, 10:30 AM · free until 12:30 PM',
     await text(page, '.when-hint'),
   )
   await page.getByRole('button', { name: 'Save the plan' }).click()
   check('no notification after saving', !(await hasNotification(page)))
   check(
     'save confirmation with check-in time',
-    (await text(page, '.saved-note')) === 'Saved for Tue, Nov 17, 8 AM. I’ll check in at 7:30 AM.',
+    (await text(page, '.saved-note')) ===
+      'Saved for Tue, Nov 17, 10:30 AM. I’ll check in at 10 AM.',
     await text(page, '.saved-note'),
   )
   check('details step offered', (await text(page, 'h1')) === 'Want Gonna to fill in the details?')
@@ -216,8 +218,8 @@ async function newPage({ clipboard = true, hours } = {}) {
   check(
     'plan saved into the free window',
     savedNow?.title === 'Saved reel' &&
-      savedNow?.when === '2026-11-17T08:00' &&
-      savedNow?.freeUntil === '09:30',
+      savedNow?.when === '2026-11-17T10:30' &&
+      savedNow?.freeUntil === '12:30',
     JSON.stringify({ when: savedNow?.when, freeUntil: savedNow?.freeUntil }),
   )
   await snap(page, 'details-step')
@@ -231,7 +233,7 @@ async function newPage({ clipboard = true, hours } = {}) {
   await snap(page, 'confirm-details')
   await page.getByRole('button', { name: 'Save details' }).click()
 
-  // Tue 8 AM fits a bakery open 8–5: no "Move to …?" prompt.
+  // Tue 10:30 AM fits a bakery open 8–5: no "Move to …?" prompt.
   check('fitting time: no reschedule prompt', (await page.getByText('Keep my time').count()) === 0)
   check('"Save details" returns to Home (not the moment card)', await onHome(page))
   check(
@@ -261,9 +263,9 @@ async function newPage({ clipboard = true, hours } = {}) {
   check('opening hours kept with the plan', stored.hours === '8 AM–5 PM', stored.hours)
 
   // The notification only comes in the 30 minutes before the plan.
-  await setClock(page, '2026-11-17T07:00')
+  await setClock(page, '2026-11-17T09:30')
   check('no notification 60 min before', !(await hasNotification(page)))
-  await setClock(page, '2026-11-17T07:40')
+  await setClock(page, '2026-11-17T10:10')
   check(
     'notification 20 min before: title',
     (await text(page, '.notification h2')) === 'Tartine Manufactory this morning?',
@@ -272,7 +274,7 @@ async function newPage({ clipboard = true, hours } = {}) {
   check(
     'notification body',
     (await text(page, '.notification p')) ===
-      'You saved this Sunday · Mission · you’re free until 9:30 AM',
+      'You saved this Sunday · Mission · you’re free until 12:30 PM',
     await text(page, '.notification p'),
   )
   await snap(page, 'notification-detailed')
@@ -289,15 +291,15 @@ async function newPage({ clipboard = true, hours } = {}) {
 
   // "Next week": the first free window that fits, at least 7 days later; Home says when.
   const before = await momentWhen(page)
-  check('moment WHEN before push', before === 'Tue, Nov 17, 8 AM', before)
+  check('moment WHEN before push', before === 'Tue, Nov 17, 10:30 AM', before)
   await page.getByRole('button', { name: 'Next week' }).click()
   check(
     'Home says where the plan moved',
-    (await toastText(page)) === 'Moved Tartine Manufactory to Tue, Nov 24, 8 AM.',
+    (await toastText(page)) === 'Moved Tartine Manufactory to Tue, Nov 24, 10:30 AM.',
     await toastText(page),
   )
   const rowAfter = await homeRowTime(page, 'Tartine Manufactory')
-  check('Home row shows the new date', rowAfter === 'Tue, Nov 24, 8 AM', rowAfter)
+  check('Home row shows the new date', rowAfter === 'Tue, Nov 24, 10:30 AM', rowAfter)
   await snap(page, 'home-after-push')
   await page.locator('.plan-row', { hasText: 'Tartine Manufactory' }).click()
   check('moment card matches Home after push', (await momentWhen(page)) === rowAfter)
@@ -335,14 +337,14 @@ async function newPage({ clipboard = true, hours } = {}) {
 // ---------- 2. Details that clash with the chosen time: "closes at …. Move to …?"
 {
   console.log('\n== Clashing details (Move / Keep my time)')
-  const { context, page, errors } = await newPage({ hours: '8 AM–12 PM' })
-  // Monday 1 PM is after a noon closing.
-  await saveViaLink(page, /Tomorrow 1 PM/)
+  const { context, page, errors } = await newPage({ hours: '7 AM–10 AM' })
+  // Tuesday 10:30 AM is after a 10 AM closing.
+  await saveViaLink(page, /Tue 10:30 AM/)
   await addScreenshot(page)
   await page.getByRole('button', { name: 'Save details' }).click()
   check(
     'clash headline',
-    (await text(page, 'h1')) === 'Tartine Manufactory closes at 12 PM.',
+    (await text(page, 'h1')) === 'Tartine Manufactory closes at 10 AM.',
     await text(page, 'h1'),
   )
   check(
@@ -360,22 +362,22 @@ async function newPage({ clipboard = true, hours } = {}) {
   )
 
   // Same again, but keep the time.
-  await saveViaLink(page, /Tomorrow 1 PM/)
+  await saveViaLink(page, /Tue 10:30 AM/)
   await addScreenshot(page)
   await page.getByRole('button', { name: 'Save details' }).click()
   check(
     'clash prompt shown again',
-    (await text(page, 'h1')) === 'Tartine Manufactory closes at 12 PM.',
+    (await text(page, 'h1')) === 'Tartine Manufactory closes at 10 AM.',
   )
   await page.getByRole('button', { name: 'Keep my time' }).click()
   check('"Keep my time" returns to Home', await onHome(page))
   check(
     'and confirms the time',
-    (await toastText(page)) === 'Saved for Mon, Nov 16, 1 PM.',
+    (await toastText(page)) === 'Saved for Tue, Nov 17, 10:30 AM.',
     await toastText(page),
   )
   const kept = await lastPlan(page)
-  check('time kept', kept.when === '2026-11-16T13:00', kept.when)
+  check('time kept', kept.when === '2026-11-17T10:30', kept.when)
   check('no page errors', errors.length === 0, errors.join(' | '))
   await context.close()
 }
@@ -522,7 +524,7 @@ async function newPage({ clipboard = true, hours } = {}) {
   check('moment WHEN before push', (await momentWhen(page)) === 'Thu, Nov 19, 6 PM')
   await page.getByRole('button', { name: 'Next week' }).click()
   const row = await homeRowTime(page, 'SFMOMA student night')
-  // Event → evenings; Thu Dec 17 is free after the 1–5 PM office shift.
+  // Event → evenings; Thu Dec 17 is free after the 12:30–2 PM calc class.
   check('pushed a week past now, into a free evening', row === 'Thu, Dec 17, 5 PM', row)
   await page.locator('.plan-row', { hasText: 'SFMOMA student night' }).click()
   check('moment card matches Home', (await momentWhen(page)) === row)
@@ -642,11 +644,11 @@ const storedPlan = (page, id) =>
     'sends the text, the demo date and the current week',
     requests[0]?.text === myWeekText &&
       requests[0]?.today === '2026-11-15' &&
-      requests[0]?.current.length === 10,
+      requests[0]?.current.length === 11,
     JSON.stringify({ today: requests[0]?.today, current: requests[0]?.current.length }),
   )
   const events = await page.locator('.week-grid.drawn .event').count()
-  check('grid drawn from the reply (15 day slots)', events === 15, String(events))
+  check('grid drawn from the reply (16 day slots)', events === 16, String(events))
   check('one question', (await text(page, '.clarify-card h3')) === myWeekReply.question.text)
   check('three answers', (await page.locator('.clarify-card .chip').count()) === 3)
   check(
@@ -654,12 +656,12 @@ const storedPlan = (page, id) =>
     (await page.locator('.commitment-row.is-changed b').allInnerTexts()).join() === 'Busy',
   )
   check('a label question doesn’t block Looks right', await looksRight(page).isEnabled())
-  await page.getByRole('button', { name: 'Office', exact: true }).click()
+  await page.getByRole('button', { name: 'Class', exact: true }).click()
   check(
     'answer applied to the Wednesday block',
-    (await page.locator('.commitment-row.is-changed b').innerText()) === 'Office' &&
+    (await page.locator('.commitment-row.is-changed b').innerText()) === 'Class' &&
       (await page.locator('.commitment-row.is-changed small').innerText()) ===
-        'Wed · 9:00 AM–1:00 PM',
+        'Wed · 1:00 PM–3:00 PM',
   )
   await snap(page, 'week-heard')
   await looksRight(page).click()
@@ -670,15 +672,15 @@ const storedPlan = (page, id) =>
     !(await page.locator('#week-text').count()) || (await page.inputValue('#week-text')) === '',
   )
   const week = await storedWeek(page)
-  check('ten commitments saved', week.length === 10, String(week.length))
+  check('eleven commitments saved', week.length === 11, String(week.length))
   check(
-    'Wednesday 9–1 saved as Office',
+    'Wednesday 1–3 saved as Class',
     week.some(
       (item) =>
-        item.title === 'Office' &&
-        item.kind === 'work' &&
+        item.title === 'Class' &&
+        item.kind === 'class' &&
         item.days.join() === '3' &&
-        item.start === '09:00',
+        item.start === '13:00',
     ),
   )
   check('no clash: the plans fit the same week', (await page.locator('.week-clash').count()) === 0)
@@ -708,7 +710,7 @@ const storedPlan = (page, id) =>
         target: 'week-0',
         answers: [
           answer('Just this Wednesday', { skip: ['2026-11-18'] }),
-          answer('Every Wednesday', { days: [1, 2, 4] }),
+          answer('Every Wednesday', { days: [1, 5] }),
           answer('Keep gym'),
         ],
       },
@@ -735,7 +737,7 @@ const storedPlan = (page, id) =>
   check('Looks right enabled after answering', await looksRight(page).isEnabled())
   check(
     'gym skips just this Wednesday',
-    (await rowText(page, 'Gym')) === 'Mon, Tue, Wed, Thu · 6:30 AM–7:30 AM · not Wed, Nov 18',
+    (await rowText(page, 'Gym')) === 'Mon, Wed, Fri · 7:00 AM–8:00 AM · not Wed, Nov 18',
     await rowText(page, 'Gym'),
   )
   check(
@@ -839,17 +841,17 @@ const storedPlan = (page, id) =>
   // Manual editing still works, and a clash you kept isn't asked about again.
   const titles = () => page.locator('.week-summary .commitment-row b').allInnerTexts()
   const before = await titles()
-  const remove = page.getByRole('button', { name: 'Remove Group project meeting' })
+  const remove = page.getByRole('button', { name: 'Remove Study group' })
   const box = await remove.boundingBox()
   check('Remove is at least 44×44', box.width >= 44 && box.height >= 44, JSON.stringify(box))
   await remove.click()
   check(
     'Remove works',
-    (await page.locator('.commitment-row', { hasText: 'Group project meeting' }).count()) === 0,
+    (await page.locator('.commitment-row', { hasText: 'Study group' }).count()) === 0,
   )
   check(
     'with an Undo toast',
-    (await toastText(page)) === 'Removed Group project meeting.' &&
+    (await toastText(page)) === 'Removed Study group.' &&
       (await page.getByRole('button', { name: 'Undo' }).count()) === 1,
     await toastText(page),
   )
@@ -885,7 +887,7 @@ const storedPlan = (page, id) =>
     'stays on My week with the text kept',
     (await page.inputValue('#week-text')) === 'gym mondays 7-8',
   )
-  check('week unchanged', (await storedWeek(page)).length === 10)
+  check('week unchanged', (await storedWeek(page)).length === 11)
   await page.unroute('**/api/parse-week')
   // A reply that guesses a time is refused in the browser too.
   await mockWeek(
@@ -935,7 +937,7 @@ const storedPlan = (page, id) =>
       stop() {
         this.onresult?.({
           resultIndex: 0,
-          results: [{ isFinal: true, 0: { transcript: 'monday gym 6:30 to 7:30' } }],
+          results: [{ isFinal: true, 0: { transcript: 'monday gym 7 to 8' } }],
         })
         this.onend?.()
       }
@@ -971,7 +973,7 @@ const storedPlan = (page, id) =>
   await page.getByRole('button', { name: 'Stop', exact: true }).click()
   check(
     'words land in an editable box',
-    (await page.inputValue('#week-text')) === 'monday gym 6:30 to 7:30' &&
+    (await page.inputValue('#week-text')) === 'monday gym 7 to 8' &&
       (await page.locator('#week-text').isEditable()) &&
       (await text(page, 'label[for=week-text]')) === 'Check what I heard, then send it',
   )
@@ -992,12 +994,12 @@ const storedPlan = (page, id) =>
           // Final words, the same final again (Chrome on Android), then words in progress,
           // then the browser ends the session by itself.
           setTimeout(() => {
-            const first = { isFinal: true, 0: { transcript: 'gym monday 6:30 to 7:30' } }
+            const first = { isFinal: true, 0: { transcript: 'gym monday 7 to 8' } }
             this.onresult?.({ resultIndex: 0, results: [first] })
             this.onresult?.({ resultIndex: 0, results: [first] })
             this.onresult?.({
               resultIndex: 1,
-              results: [first, { isFinal: false, 0: { transcript: 'office 9' } }],
+              results: [first, { isFinal: false, 0: { transcript: 'library 10' } }],
             })
             this.onend?.()
           }, 60)
@@ -1007,7 +1009,7 @@ const storedPlan = (page, id) =>
             () =>
               this.onresult?.({
                 resultIndex: 0,
-                results: [{ isFinal: true, 0: { transcript: 'to 1' } }],
+                results: [{ isFinal: true, 0: { transcript: 'to 2' } }],
               }),
             60,
           )
@@ -1025,7 +1027,7 @@ const storedPlan = (page, id) =>
     (await text(flaky.page, '.voice-status')) === 'Getting the mic ready…',
   )
   await flaky.page
-    .locator('.transcript-box p', { hasText: 'to 1' })
+    .locator('.transcript-box p', { hasText: 'to 2' })
     .waitFor({ timeout: 2000 })
     .catch(() => {})
   check(
@@ -1038,7 +1040,7 @@ const storedPlan = (page, id) =>
   check(
     'every word kept once, across sessions',
     (await flaky.page.inputValue('#week-text').catch(() => '')) ===
-      'gym monday 6:30 to 7:30 office 9 to 1',
+      'gym monday 7 to 8 library 10 to 2',
     await flaky.page.inputValue('#week-text').catch(() => '(no box)'),
   )
   check('no page errors', flaky.errors.length === 0, flaky.errors.join(' | '))
@@ -1133,7 +1135,7 @@ const storedPlan = (page, id) =>
     (await statLine(page)) === 'This month: 0 resolved · 0 went',
     await statLine(page),
   )
-  await saveViaLink(page, /Tue 8 AM/)
+  await saveViaLink(page, /Tue 10:30 AM/)
   await page.getByRole('button', { name: 'Skip for now' }).click()
   await setClock(page, '2026-11-17T19:59')
   check('not before 8 PM', (await page.locator('.checkin-copy').count()) === 0)

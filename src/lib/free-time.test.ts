@@ -146,7 +146,7 @@ describe('findFreeWindows', () => {
   })
 })
 
-describe('a real week (my-week.ts, the demo seed)', () => {
+describe('a student week (my-week.ts, the demo seed)', () => {
   const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
   const short = (time: string) => formatShortTime(time).replace(/ (AM|PM)$/, '')
   // "Mon 1–4 PM", "Sun 8 AM–1 PM": the meridiem once when both ends share it.
@@ -165,16 +165,20 @@ describe('a real week (my-week.ts, the demo seed)', () => {
       days: 7,
     })
     assert.deepEqual(windows.map(describeWindow), [
-      'Mon 1–4 PM',
-      'Mon 6:45–10 PM',
-      'Tue 8–9:30 AM',
-      'Tue 12:30–5 PM',
-      'Tue 7–10 PM',
-      'Wed 1–3 PM',
-      'Wed 7–10 PM',
-      'Thu 8–9:30 AM',
-      'Thu 5–10 PM',
-      'Fri 1–10 PM',
+      'Mon 8–10 AM',
+      'Mon 11:30 AM–2 PM',
+      'Mon 6–10 PM',
+      'Tue 10:30 AM–12:30 PM',
+      'Tue 2–6 PM',
+      'Tue 8–10 PM',
+      'Wed 8–10 AM',
+      'Wed 11:30 AM–1 PM', // exactly 90 minutes still counts
+      'Wed 8–10 PM',
+      'Thu 10:30 AM–12:30 PM',
+      'Thu 2–10 PM',
+      'Fri 8–10 AM',
+      'Fri 2–10 PM',
+      'Sat 8–11 AM',
       'Sat 2–10 PM',
       'Sun 8 AM–1 PM',
       'Sun 4–10 PM',
@@ -182,8 +186,7 @@ describe('a real week (my-week.ts, the demo seed)', () => {
   })
 
   test('early gym and short gaps are not windows', () => {
-    // Gym 6:30–7:30 is before the day starts; Mon/Wed/Fri/Sat 8–9 and Thu 12:30–1 are
-    // under 90 minutes.
+    // Gym 7–8 is before the day starts; Tue/Thu 8–9 AM and Wed 3–4 PM are under 90 minutes.
     const windows = findFreeWindows({
       now: '2026-11-16T00:00',
       commitments: myWeekCommitments,
@@ -191,7 +194,8 @@ describe('a real week (my-week.ts, the demo seed)', () => {
       days: 7,
     })
     assert.ok(windows.every((window) => window.start.slice(11) >= '08:00'))
-    assert.ok(!windows.some((window) => window.start === '2026-11-19T12:30'))
+    for (const gap of ['2026-11-17T08:00', '2026-11-18T15:00', '2026-11-19T08:00'])
+      assert.ok(!windows.some((window) => window.start === gap), gap)
   })
 
   test('at the demo clock (Sun 7 AM) a bakery gets Sunday 8 AM, free until 1 PM', () => {
