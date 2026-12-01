@@ -5,6 +5,8 @@ import {
   formatPlanDateTime,
   formatShortTime,
   minutesOf,
+  nextWeekTime,
+  parseOpenHours,
 } from '@/lib/free-time'
 import { myWeekCommitments } from '@/lib/my-week'
 import { describeReelLink, parseReelLink } from '@/lib/reel-link'
@@ -198,3 +200,36 @@ export const partOfDay = (when: string) => {
 // "the plan from that reel" until it has a real name.
 export const planName = (plan: Plan) =>
   plan.title === savedPlaceholderTitle ? 'the plan from that reel' : plan.title
+
+// "Next week": the first free window that fits the plan, at least 7 days after its time or
+// now, whichever is later (so a plan that already passed doesn't land in the past again).
+export function nextWeekWhen({
+  plan,
+  plans,
+  commitments,
+  now,
+}: {
+  plan: Plan
+  plans: Plan[]
+  commitments: Commitment[]
+  now: string
+}): { when: string; freeUntil?: string } {
+  const week = 7 * 24 * 60
+  const next = nextWeekTime({
+    now,
+    commitments,
+    plans: otherPlans(plans, plan.id),
+    when: plan.when,
+    type: plan.type,
+    hours: parseOpenHours(plan.hours),
+  })
+  let when = next?.when
+  if (!when) {
+    // Nothing fits in the two weeks after that: same time, a week (or more) later.
+    const base = plan.when && plan.when > now ? plan.when : now
+    const earliest = addMinutes(base, week)
+    when = plan.when ?? earliest
+    while (when < earliest) when = addMinutes(when, week)
+  }
+  return { when, freeUntil: next?.freeUntil }
+}
