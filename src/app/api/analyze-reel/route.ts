@@ -1,5 +1,6 @@
 // Server-only: reads ANTHROPIC_API_KEY from the environment. Never import this from client code.
 import Anthropic from '@anthropic-ai/sdk'
+import { guardRequest } from '@/lib/api-guard'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -96,6 +97,10 @@ function isExtraction(value: unknown): value is ReelExtraction {
 }
 
 export async function POST(request: Request) {
+  // Other websites and too many requests from one IP are refused before anything is spent.
+  const refused = guardRequest(request)
+  if (refused) return refused
+
   const apiKey = process.env.ANTHROPIC_API_KEY
   if (!apiKey) {
     console.error('ANTHROPIC_API_KEY is not configured.')
@@ -147,6 +152,11 @@ export async function POST(request: Request) {
         },
       ],
     })
+
+    // Sizes only (no content), to keep max_tokens about twice the largest real reply.
+    console.info(
+      `analyze-reel: output_tokens=${message.usage.output_tokens} stop_reason=${message.stop_reason}`,
+    )
 
     if (message.stop_reason === 'refusal' || message.stop_reason === 'max_tokens') {
       throw new Error(`Unusable stop reason: ${message.stop_reason}`)

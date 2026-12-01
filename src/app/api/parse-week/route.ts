@@ -8,6 +8,7 @@ import {
   parseWeekUserPrompt,
   weekReplySchema,
 } from '@/lib/parse-week'
+import { guardRequest } from '@/lib/api-guard'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -19,6 +20,10 @@ const readError = 'The week could not be read.'
 const invalidError = 'Invalid week.'
 
 export async function POST(request: Request) {
+  // Other websites and too many requests from one IP are refused before anything is spent.
+  const refused = guardRequest(request)
+  if (refused) return refused
+
   const apiKey = process.env.ANTHROPIC_API_KEY
   if (!apiKey) {
     console.error('ANTHROPIC_API_KEY is not configured.')
@@ -39,7 +44,10 @@ export async function POST(request: Request) {
   try {
     const message = await client.beta.messages.create({
       model,
-      max_tokens: 16000,
+      // The largest measured reply was 1,014 output tokens (reasoning included) for the
+      // 330-character sample week (Nov 30, 2026). Weeks can be up to 2,000 characters, so
+      // this leaves room for a long one. Check the output_tokens log before lowering it.
+      max_tokens: 4096,
       // If a safety classifier declines, the API retries on a fallback model in the same call.
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
@@ -50,6 +58,11 @@ export async function POST(request: Request) {
       system: parseWeekSystemPrompt,
       messages: [{ role: 'user', content: parseWeekUserPrompt(week) }],
     })
+
+    // Sizes only (no content), to keep max_tokens about twice the largest real reply.
+    console.info(
+      `parse-week: output_tokens=${message.usage.output_tokens} stop_reason=${message.stop_reason}`,
+    )
 
     if (message.stop_reason === 'refusal' || message.stop_reason === 'max_tokens') {
       throw new Error(`Unusable stop reason: ${message.stop_reason}`)

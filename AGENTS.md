@@ -3,6 +3,30 @@
 "Save the plan, not just the reel." A single-page Next.js app (App Router, React 19,
 Tailwind CSS v4) deployed on Vercel. Originally exported from Figma Make; Payload CMS
 and Supabase have been removed. There is no database: app state lives in the browser.
+The background, research and HCAI frameworks are in `docs/PROJECT_BRIEF.md`.
+
+## Principles
+
+These eight design principles are the spine of the product and its case study. Every change
+keeps them.
+
+1. **The human decides; the AI remembers and follows through.** The AI never schedules
+   anyone's life on its own: nothing is added, moved or removed without a tap.
+2. **One question at save time.** Saving stays almost as fast as tapping save on Instagram.
+3. **Show what the AI read, and let me fix it.** Show source quotes, mark "Not found" instead
+   of guessing, and let every field be edited.
+4. **My fixed week comes first.** Only suggest real free time.
+5. **Show up at the moment of choice.** Sunday morning, not Monday night.
+6. **No guilt pile.** After 3 pushes, ask "Still want this?" Letting go counts as resolved.
+7. **The reel stays the source.** Always link back to the original.
+8. **AI rules inside the app:** never guess a time; ask at most one question.
+
+Working rules:
+
+- Never put an API key in code, logs or prompts.
+- Keep all tests green, and add tests for every new behavior.
+- Ask before adding a database, an auth provider or any paid service.
+- If a change bends a principle, stop and say why before going on.
 
 ## Layout
 
@@ -15,9 +39,11 @@ and Supabase have been removed. There is no database: app state lives in the bro
 - `src/lib/reel-link.ts` – `parseReelLink` (http(s)-only link check shared by `/save?u=` and
   the in-app link field) and `describeReelLink`.
 - `src/lib/free-time.ts` – the free-time engine (see Free time below).
-- `src/lib/my-week.ts` – a real week: the raw text, its commitments (the demo's seed week),
-  the one clarifying question expected from parse-week and a reply in parse-week's shape.
-  Shared by the app and the tests; changing it changes the e2e expectations.
+- `src/lib/my-week.ts` – a made-up student's week (not a real person's): the raw text, its
+  commitments (the demo's seed week), the one clarifying question expected from parse-week
+  and a reply in parse-week's shape. Shared by the app and the tests; changing it changes the
+  e2e expectations. Keep Sunday 8 AM–1 PM free (the croissant demo) and the seed plans (Thu
+  6 PM, Sat 2:30 PM) in free time.
 - `src/lib/outcomes.ts` – when to ask "Did you make it?" and "Still want this?", and Home's
   "This month" numbers (see Outcomes below). Pure; unit-tested.
 - `src/lib/parse-week.ts` – parse-week's prompt, JSON schema and checks, and applying a reply
@@ -25,6 +51,8 @@ and Supabase have been removed. There is no database: app state lives in the bro
 - `src/app/api/analyze-reel/route.ts` – `POST /api/analyze-reel`.
 - `src/app/api/parse-week/route.ts` – `POST /api/parse-week`. These two routes are the only
   server code.
+- `src/lib/api-guard.ts` – `guardRequest`, run first in both routes (see API protection
+  below).
 - `src/lib/make-site-settings.ts`, `src/lib/make-custom-code.tsx` – read
   `.figma/make/site.json` for title/meta/custom scripts (currently empty).
 - `.figma/` – Figma Make tooling, kept for re-import. Vercel ignores it; don't delete it
@@ -159,6 +187,26 @@ change them.
 - Local: put it in `.env.local` (git-ignored). Vercel: Project → Settings → Environment
   Variables.
 
+## API protection
+
+Both routes call `guardRequest` (`src/lib/api-guard.ts`) before anything else, without a
+paid service:
+
+- **Origin:** only `https://gonnaai.vercel.app`, this deployment's own Vercel addresses
+  (`VERCEL_URL`, `VERCEL_BRANCH_URL`, `VERCEL_PROJECT_PRODUCTION_URL`) and, when not running
+  on Vercel, `http://localhost` / `127.0.0.1`. Anything else, or no Origin, gets 403
+  `Not allowed.` Browsers always send Origin on these POSTs; scripts must send it themselves
+  (`parse-week-live.mjs` does).
+- **Per-IP limit:** 60 requests an hour (campus and university networks share IPs), then
+  429 with `Retry-After` and a message saying when to try again. It's in memory, so it's
+  best-effort on serverless (per instance, reset when an instance is recycled). The
+  Anthropic spending limit is the real cap.
+- **max_tokens** is about twice the largest measured `usage.output_tokens` (which includes
+  reasoning). Each route logs `output_tokens` and `stop_reason` (sizes only, never content);
+  check Vercel's logs before changing the prompt or the cap. parse-week: 4096 (largest
+  measured 1,014 for a 330-character week, Nov 30, 2026; raised for long weeks of up to
+  2,000 characters). analyze-reel: still 16000, not measured yet.
+
 ## Commands
 
 Use pnpm (`npx pnpm@10` if it isn't installed).
@@ -168,8 +216,8 @@ Use pnpm (`npx pnpm@10` if it isn't installed).
 - `pnpm build` – type-checks and builds; run before committing.
 - `pnpm test` – unit tests (`node --test`, Node runs the TypeScript directly).
 - `node scripts/parse-week-live.mjs` – by hand, with `pnpm dev` running and the key set: sends
-  the real week to `/api/parse-week` (a real, billed Claude call) and checks the reply against
-  `my-week.ts`. Not part of `pnpm test`.
+  the sample week to `/api/parse-week` (a real, billed Claude call) and checks the reply
+  against `my-week.ts`. Not part of `pnpm test`.
 - `pnpm test:e2e` – with `pnpm dev` running, clicks through both ways into saving a reel and
   My week (`scripts/e2e/clickthrough.mjs`) in the installed Google Chrome via
   `playwright-core`. `/api/analyze-reel` and `/api/parse-week` are mocked. Screenshots go to
