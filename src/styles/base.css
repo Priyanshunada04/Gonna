@@ -140,9 +140,7 @@
   justify-self: end;
 }
 .wordmark {
-  font:
-    800 20px/1 'Archivo',
-    sans-serif;
+  font: 800 var(--font-size-lg) / 1 var(--font-heading);
   letter-spacing: -1px;
 }
 .wordmark span {

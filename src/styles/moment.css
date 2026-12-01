@@ -40,7 +40,7 @@
   margin-bottom: var(--space-1);
 }
 .lock-time {
-  font: 600 78px/0.95 'Inter';
+  font: 600 var(--font-size-lock-clock) / 0.95 var(--font-body);
   letter-spacing: -5px;
 }
 .lock-date {
@@ -80,7 +80,7 @@
   color: var(--color-accent);
   display: grid;
   place-items: center;
-  font: 800 12px 'Archivo';
+  font: 800 var(--font-size-xs) var(--font-heading);
 }
 .notification h2 {
   font-size: var(--font-size-md);
