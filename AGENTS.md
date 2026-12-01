@@ -37,7 +37,8 @@ Working rules:
 - `src/components/ui/` – shared pieces: Icon, StatusBar, Header, WeekButton, PrimaryButton,
   ToastRegion, PlanRow, PlanConfirmation, WhenPicker, ReelLinkCard, PlanPicture, WeekGrid,
   WeekClashCard, DemoClock.
-- `src/hooks/` – `useClock` (the one "now"; see below), `useStoredState` (localStorage),
+- `src/hooks/` – `useMode` (real or demo; see below), `useClock` (the one "now"),
+  `useStoredState` (localStorage),
   `usePlans`, `useCommitments` (My week and its clash queue), `useSaveFlow` (link → time →
   details → reschedule), `useToast`, `useSpeechInput`, `useKeepFieldInView`.
 - `src/lib/plans.ts` – the Plan and Commitment types, seed plans and week, formatting
@@ -53,9 +54,6 @@ Working rules:
 - Keep files in `src/app`, `src/components`, `src/hooks` and `src/styles` under about 400
   lines.
 
-`now` comes from `useClock()` everywhere (format "YYYY-MM-DDTHH:MM"). For now it's the demo
-clock (`gonna.now`, starting Sun, Nov 15, 7 AM); setting it through `DemoClock` goes through
-`setDemoNow` in `App`, which opens the notification or "Did you make it?".
 - `src/app/(frontend)/layout.tsx`, `page.tsx`, `not-found.tsx` – root layout and routes.
 - `src/app/(frontend)/save/page.tsx` – `/save?u=<encoded reel link>`: opens the app on
   "When do you want to go?" for that link (falls back to the "Save a reel" link screen).
@@ -81,14 +79,43 @@ clock (`gonna.now`, starting Sun, Nov 15, 7 AM); setting it through `DemoClock` 
 - `.figma/` – Figma Make tooling, kept for re-import. Vercel ignores it; don't delete it
   (the layout imports `.figma/make/site.json`).
 
+## Real mode and demo mode
+
+Real mode is the default; demo mode is for walkthroughs and the e2e suite. `ModeProvider`
+(`src/hooks/useMode.tsx`) reads the mode once on the client before anything renders (an
+empty frame until then), and the app is mounted per mode (`key={mode}`), so the two never
+share state. Storage keys and the migration live in `src/lib/storage.ts`.
+
+- **Real:** `useClock()` is the device's local time ("YYYY-MM-DDTHH:MM"), re-read every 30 s
+  and on `visibilitychange`/`focus`. It starts empty (`gonna.real.plans`,
+  `gonna.real.commitments`). The first plain open shows the first-run screen ("Set up my
+  week" / "Try the demo"; `gonna.firstRunDone`); a shared `/save?u=` link skips it. Home's
+  greeting has no name. No demo clock and no lock screen.
+  - Banner (`findBannerPlan`, `src/lib/check-ins.ts`): from 30 minutes before a plan until
+    30 minutes after it starts, while unanswered, Home shows its moment card at the top.
+    "Not now" stores `bannerDismissedFor` (the plan's time; a moved plan shows it again).
+  - "Did you make it?" (`findCatchUpCheckIn`): checked on every tick and open, from Home.
+    Due at 8 PM on the plan's day (or its own time if later); a missed evening is asked at
+    the next open, oldest first, one at a time, once per plan (`checkInAskedAt`), and only
+    for plans from the last 7 days. Older unanswered plans stay on Home without a question.
+- **Demo:** "Try the demo" or `?demo=1` (stored as `gonna.mode`; the parameter is dropped
+  from the address). Today's behavior: seed plans, the sample week, the demo clock
+  (`gonna.demo.now`, starting Sun, Nov 15, 7 AM), and `setDemoNow`, which opens the lock
+  screen or "Did you make it?". Data under `gonna.demo.*`. A "Demo · Exit" pill sits across
+  from the demo clock; Exit returns to real mode. Home's greeting says "Priyanshu".
+- Data under the old keys (`gonna.plans`, `gonna.commitments`, `gonna.now`) is moved to the
+  demo keys once (`migrateLegacyKeys`) and the old keys removed.
+- New ids come from `newId` (time plus a random part), never `Date.now()` alone.
+
 ## Save flow
 
 Link first, details second. Both ways in (`/save?u=` and Home → "Save a reel", which asks
 only for the link) share one flow: pick a time → the plan is saved right away as
 "Saved reel" → an optional step offers a screenshot (analyze → confirm) or a short name.
 The step right after saving confirms "Saved for [day, time]. I'll check in at [30 min
-before]."; finishing it returns to Home. The lock-screen notification appears only when the
-demo clock is set inside a plan's 30-minute check-in window; its copy uses only known parts.
+before]."; finishing it returns to Home. In the demo, the lock-screen notification appears
+only when the demo clock is set inside a plan's 30-minute check-in window; its copy uses only
+known parts. Real mode shows Home's banner instead (see above).
 Plans can have empty `type`/`area`/`detail`/`image`; every screen must render without them.
 A screenshot's ~400px JPEG thumbnail (≤ 60 KB data URL) is stored as the plan's `image`.
 
@@ -116,7 +143,7 @@ past midnight, so it's timezone- and DST-proof. Times always show AM/PM ("free u
 
 ## My week
 
-The demo clock starts on Sun, Nov 15, 7 AM (a bakery's top pick is "Today 8 AM · free until
+In the demo, the clock starts on Sun, Nov 15, 7 AM (a bakery's top pick is "Today 8 AM · free until
 1 PM").
 
 - "Tell me your week, the way you'd say it to a friend": voice first. A large centered mic
@@ -131,7 +158,7 @@ The demo clock starts on Sun, Nov 15, 7 AM (a bakery's top pick is "Today 8 AM �
   isn't available here. Type your week instead." The hint is "e.g. Gym Mon, Wed, Fri 7–8 AM…" when the
   week is empty, otherwise "Tell me what changed, e.g. Midterm Thursday 2–4". "Read my week"
   stays disabled (saying why) until there's text, then posts `{ text, today, current }`
-  to `/api/parse-week`; `today` is the demo clock's date and `current` is My week with ids.
+  to `/api/parse-week`; `today` is the clock's date (`useClock`) and `current` is My week with ids.
 - The route calls Claude like analyze-reel does (`claude-opus-5-5`, `output_config.format`
   JSON schema, effort medium, server-side refusal fallback) and returns a checked reply:
   `mode` replace (a whole week in `commitments`) or update (new items in `commitments`, ids in
@@ -172,15 +199,16 @@ The demo clock starts on Sun, Nov 15, 7 AM (a bakery's top pick is "Today 8 AM �
 ## Outcomes
 
 Every number and prompt comes from real plans; nothing is seeded. An outcome (`went`,
-`not-this-time`, `released`) is stored with `resolvedAt`, the demo-clock time it was recorded.
+`not-this-time`, `released`) is stored with `resolvedAt`, the clock's time when it was recorded.
 
 - "Did you make it?" appears when the demo clock is set to 8 PM or later on a plan's day
-  (and past the plan's own time) while it has no outcome. Yes records `went`, Not this time
-  `not-this-time`; then it asks about the day's next plan, if any, or returns Home.
+  (and past the plan's own time) while it has no outcome; in real mode, as described under
+  Real mode. Yes records `went`, Not this time `not-this-time`; then the demo asks about the
+  day's next plan, if any, and real mode returns Home, where the next one is asked.
 - "Still want this?" replaces the moment card once a plan has been pushed 3 times. Keep
   (equal weight with Let it go) quiets it until the next push (`keptAtPush`); Let it go
   records `released`, which takes it off Home and counts it as resolved.
-- Home: "This month: X resolved · Y went" counts outcomes recorded in the demo clock's
+- Home: "This month: X resolved · Y went" counts outcomes recorded in the clock's
   month. "Letting go is fine. N plans cleared this month." counts `released` (Let it go and
   Not anymore), and leaves out the count when it's 0.
 - Pictures are only the plan's own screenshot thumbnail, a seed plan's photo, or the link
@@ -242,16 +270,22 @@ Use pnpm (`npx pnpm@10` if it isn't installed).
 - `node scripts/parse-week-live.mjs` – by hand, with `pnpm dev` running and the key set: sends
   the sample week to `/api/parse-week` (a real, billed Claude call) and checks the reply
   against `my-week.ts`. Not part of `pnpm test`.
-- `pnpm test:e2e` – with `pnpm dev` running, clicks through both ways into saving a reel and
-  My week (`scripts/e2e/clickthrough.mjs`) in the installed Google Chrome via
-  `playwright-core`. `/api/analyze-reel` and `/api/parse-week` are mocked. Screenshots go to
-  `test-results/e2e/` (git-ignored). Env: `E2E_BASE_URL`, `CHROME_PATH`, `E2E_SCREENSHOTS`.
-- `pnpm test:visual` – with `pnpm dev` running, captures every view at 390×844 in the seeded
-  and the empty state (`scripts/visual/snapshots.mjs`: fixed demo clock, mocked APIs, seed
-  photos from `scripts/visual/fixtures/`, reduced motion) and compares them pixel by pixel
-  with `docs/visual/baseline/`. A refactor must keep all 35 identical. When a change is meant
-  to look different, capture a new set with `--out <dir>`; the baseline is the case study's
-  "before" set, so don't overwrite it without asking.
+- `pnpm test:e2e` – with `pnpm dev` running, two suites in the installed Google Chrome via
+  `playwright-core`: `scripts/e2e/clickthrough.mjs` walks the demo (demo mode, both ways into
+  saving a reel, My week, outcomes); `scripts/e2e/real-time.mjs` checks real mode with
+  Playwright's clock (first run, demo on and off, old keys, the banner, "Did you make it?"
+  catch-up, no past suggestions). `/api/analyze-reel` and `/api/parse-week` are mocked, and
+  Unsplash and Google Fonts are served locally (`scripts/e2e/offline.mjs`), so a flaky
+  network can't stall a page load. Screenshots go to `test-results/e2e/` (git-ignored). Env:
+  `E2E_BASE_URL`, `CHROME_PATH`, `E2E_SCREENSHOTS`.
+- `pnpm test:visual` – with `pnpm dev` running, captures every view at 390×844: the demo's
+  seeded and empty states and four real-mode views at fixed times
+  (`scripts/visual/snapshots.mjs`: mocked APIs, seed photos from `scripts/visual/fixtures/`,
+  reduced motion, waits for fonts and decoded images) and compares them pixel by pixel with
+  the latest approved set, `docs/visual/phase-2/` (what changed and why:
+  `docs/visual/phase-2/CHANGES.md`). A refactor must keep all 39 identical. When a change is
+  meant to look different, capture a new set with `--out <dir>`. `docs/visual/baseline/` is
+  the case study's "before" set; never overwrite it without asking.
 
 ## Rules
 
