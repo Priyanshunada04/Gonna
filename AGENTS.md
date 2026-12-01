@@ -105,7 +105,7 @@ The demo clock starts on Sun, Nov 15, 7 AM (a bakery's top pick is "Today 8 AM �
   sessions in a row that hear nothing), keeps words still in progress when a session ends,
   and writes a result reported final twice only once. "or type it instead" reveals the text box. Without
   speech recognition, or when the mic is refused, the text box shows directly with "Voice
-  isn't available here. Type your week instead." The hint is "e.g. Gym Mon–Thu…" when the
+  isn't available here. Type your week instead." The hint is "e.g. Gym Mon, Wed, Fri 7–8 AM…" when the
   week is empty, otherwise "Tell me what changed, e.g. Midterm Thursday 2–4". "Read my week"
   stays disabled (saying why) until there's text, then posts `{ text, today, current }`
   to `/api/parse-week`; `today` is the demo clock's date and `current` is My week with ids.

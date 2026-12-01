@@ -1988,7 +1988,7 @@ function MyWeekScreen({
   const upcoming = commitments.filter((item) => isUpcoming(item, today))
   const hint = upcoming.length
     ? 'Tell me what changed, e.g. Midterm Thursday 2–\u20604'
-    : 'e.g. Gym Mon–Thu 6:30–7:30 AM, office 9 to 1…'
+    : 'e.g. Gym Mon, Wed, Fri 7–8 AM, bio lecture 10 to 11:30, library shift 2 to 6…'
   const voiceStatus = reading
     ? 'Reading your week…'
     : speech.listening

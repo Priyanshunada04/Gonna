@@ -42,7 +42,7 @@ const gymId = 'week-0'
 
 describe('writtenTimes', () => {
   test('reads each time with both meanings unless AM/PM is given', () => {
-    const times = writtenTimes('office from 9:00-1:00 then 4:00-6:45 BIO210 lecture')
+    const times = writtenTimes('library from 9:00-1:00 then 4:00-6:45 BIO210 lab')
     for (const time of ['09:00', '21:00', '01:00', '13:00', '04:00', '16:00', '06:45', '18:45'])
       assert.ok(times.has(time), time)
     for (const time of ['02:00', '10:00', '14:00', '22:00'])

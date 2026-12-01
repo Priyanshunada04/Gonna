@@ -490,11 +490,16 @@ describe('findNewClashes', () => {
     type: 'Outdoors',
   }
   const plans = [saturdayHike, thursdayEvening]
-  const office = { title: 'Office', days: [4], start: '13:00', end: '17:00' }
+  const libraryShift = { title: 'Library shift', days: [4], start: '13:00', end: '17:00' }
   const midterm = { title: 'Midterm', days: [4], start: '17:00', end: '19:00', date: '2026-11-19' }
 
   test('a plan the new week runs into, with the commitment it hits', () => {
-    const clashes = findNewClashes({ now, before: [office], after: [office, midterm], plans })
+    const clashes = findNewClashes({
+      now,
+      before: [libraryShift],
+      after: [libraryShift, midterm],
+      plans,
+    })
     assert.deepEqual(
       clashes.map(({ plan, commitment }) => [plan.id, commitment.title]),
       [['sfmoma', 'Midterm']],
@@ -502,7 +507,7 @@ describe('findNewClashes', () => {
   })
 
   test('touching end to start is not a clash; 90 minutes (4 hours for trips) is', () => {
-    const before: (typeof office)[] = []
+    const before: (typeof libraryShift)[] = []
     const endsAtSix = { title: 'Class', days: [4], start: '16:00', end: '18:00' }
     assert.equal(findNewClashes({ now, before, after: [endsAtSix], plans }).length, 0)
     const startsAt730 = { title: 'Class', days: [4], start: '19:15', end: '20:00' }
@@ -522,7 +527,7 @@ describe('findNewClashes', () => {
   })
 
   test('skips past, resolved and Someday plans; a skipped date frees the plan', () => {
-    const after = [office, midterm]
+    const after = [libraryShift, midterm]
     const past = { ...thursdayEvening, id: 'past' }
     assert.equal(
       findNewClashes({ now: '2026-11-20T09:00', before: [], after, plans: [past] }).length,
