@@ -74,7 +74,7 @@ Requires Node 24 and pnpm 9 to 11 (`npx pnpm@10` works without a global install)
 ## Status and limits
 
 - Gonna runs on your phone's real time. "Try the demo" (or `?demo=1`) switches to a demo with a sample week and a demo clock that starts on a Sunday at 7 AM, so the whole loop can be shown in a few minutes.
-- Reminders appear inside the app when it's open: a banner on Home around a plan's time, and "Did you make it?" from 8 PM (or at the next open). To be reminded with the app closed, "Add to calendar" puts a plan in the phone's own calendar with an alarm 30 minutes before; the event links back to the plan. A downloaded file can't update itself, so after a plan moves, Gonna offers the new time and the old event has to be deleted by hand.
+- Reminders appear inside the app when it's open: a banner on Home around a plan's time, and "Did you make it?" from 8 PM (or at the next open). To be reminded with the app closed, "Add to calendar" puts a plan in the phone's own calendar with an alarm 30 minutes before; the event links back to the plan. After a plan moves, Gonna offers the new time; a calendar that understands updates (like macOS Calendar) replaces the old event, and Gonna says to delete the old one if it's still there.
 - Instagram has no public API for saved posts, so Gonna works from the shared link plus an optional screenshot.
 - Plans live on one device until accounts and sync exist.
 - The AI's confidence score is its own estimate, not a calibrated probability.

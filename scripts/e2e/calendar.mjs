@@ -1,6 +1,6 @@
 // Browser checks for Phase 3, in real mode: "Add to calendar" on the Saved step and the
 // moment card (one tap, one .ics; nothing before the tap), Home's offer after a move (same
-// UID, SEQUENCE up, "Delete the old event by hand"), none of it in the demo; /plan/<id>
+// UID, SEQUENCE up, "If your calendar still shows the old time…"), none of it in the demo; /plan/<id>
 // (found, not on this phone, leaving the demo); /save?u= with and without a query string;
 // and no way to reach "Install the Shortcut" while its link is empty.
 //
@@ -187,13 +187,18 @@ const calendarButton = (page, name = 'Add to calendar') =>
   check('a move raises the sequence', moved.calendarSequence === 1, String(moved.calendarSequence))
   check('Home offers the new time', (await count(page, '.calendar-update')) === 1)
   const card = await page.locator('.calendar-update').innerText()
-  check('says the old event must be deleted by hand', card.includes('Delete the old event by hand'))
+  check(
+    'says to delete the old event',
+    card.includes('If your calendar still shows the old time, delete that one.'),
+  )
   check('nothing downloaded by the move itself', downloads.length === 1)
   await page.locator('.plan-row').first().click()
   check(
     'the card offers the new time too',
     (await calendarButton(page, 'Add the new time to my calendar').count()) === 1 &&
-      (await page.locator('.calendar-note').innerText()).includes('Delete the old event by hand'),
+      (await page.locator('.calendar-note').innerText()).includes(
+        'If your calendar still shows the old time, delete that one.',
+      ),
   )
   await page.getByRole('button', { name: 'Close' }).click()
   await page.locator('.calendar-update').getByRole('button', { name: 'Not now' }).click()

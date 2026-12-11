@@ -17,10 +17,7 @@ export function CalendarUpdateCard({
       <h2 id="calendar-update-title">
         {plan.title} moved to {formatPlanTime(plan.when)}
       </h2>
-      <p>
-        Your calendar still has the old time. Delete the old event by hand: a downloaded file can’t
-        change it.
-      </p>
+      <p>If your calendar still shows the old time, delete that one.</p>
       <div className="calendar-update-actions">
         <CalendarButton onClick={onAdd}>Add the new time</CalendarButton>
         <button type="button" className="text-link" onClick={onDismiss}>
