@@ -8,6 +8,7 @@ import {
   nextWeekTime,
   parseOpenHours,
 } from '@/lib/free-time'
+import { placeholderTitle } from '@/lib/ics'
 import { myWeekCommitments } from '@/lib/my-week'
 import { describeReelLink, parseReelLink } from '@/lib/reel-link'
 
@@ -57,6 +58,11 @@ export type Plan = {
   // banner got "Not now" (a moved plan shows its banner again).
   checkInAskedAt?: string
   bannerDismissedFor?: string
+  // Real mode, "Add to calendar" (src/lib/calendar.ts): the time last added, the move count
+  // (the event's SEQUENCE) and the time whose "Add the new time" offer got "Not now".
+  calendarAddedFor?: string
+  calendarSequence?: number
+  calendarDismissedFor?: string
 }
 
 export type View =
@@ -72,6 +78,10 @@ export type View =
   | 'moment'
   | 'checkin'
   | 'first-run'
+  // /plan/<id>: until the plans are read, then the moment card or plan-missing.
+  | 'plan-link'
+  | 'plan-missing'
+  | 'install-shortcut'
 
 // The seed week is a made-up student's week (src/lib/my-week.ts), shared with the tests.
 export const seedCommitments: Commitment[] = myWeekCommitments.map(({ type, ...item }, index) => ({
@@ -140,7 +150,7 @@ export const formatPlanTime = formatPlanDateTime
 // What the "When?" screen saves: a time from the free-time engine, or none (Someday).
 export type WhenChoice = { when: string | null; freeUntil?: string }
 
-export const savedPlaceholderTitle = 'Saved reel'
+export const savedPlaceholderTitle = placeholderTitle
 
 export const planMeta = (plan: Plan) =>
   [plan.type, plan.area].filter(Boolean).join(' · ') ||

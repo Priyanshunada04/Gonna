@@ -56,13 +56,13 @@ Requires Node 24 and pnpm 9 to 11 (`npx pnpm@10` works without a global install)
 
 ## Tests
 
-- `npx pnpm@10 test`: 107 unit tests for the free-time engine, week parsing, outcomes, real-time check-ins, storage and the API guard
-- `npx pnpm@10 test:e2e`: 272 end-to-end checks with Playwright: 215 walking the demo and 57 for real time (start the dev server first)
-- `npx pnpm@10 test:visual`: 39 screenshots of every view, compared pixel by pixel with the latest approved set (`docs/visual/`)
+- `npx pnpm@10 test`: 134 unit tests for the free-time engine, week parsing, outcomes, real-time check-ins, storage, the API guard, calendar files and shared links
+- `npx pnpm@10 test:e2e`: 332 end-to-end checks with Playwright: 215 walking the demo, 57 for real time and 60 for calendar reminders and plan links (start the dev server first)
+- `npx pnpm@10 test:visual`: 43 screenshots of every view, compared pixel by pixel with the latest approved set (`docs/visual/`)
 - `scripts/parse-week-live.mjs` calls the real API and costs money, so it isn't part of the test run
 - Live-run results (date, checks passed, output tokens) go in the commit message of the change they test, and the largest output size goes in `AGENTS.md` under API protection
 
-<!-- Counts as of Dec 1, 2026 (Phase 2). Update them after each phase. -->
+<!-- Counts as of Dec 11, 2026 (Phase 3). Update them after each phase. -->
 
 ## How AI helped build it, and where I overruled it
 
@@ -74,7 +74,7 @@ Requires Node 24 and pnpm 9 to 11 (`npx pnpm@10` works without a global install)
 ## Status and limits
 
 - Gonna runs on your phone's real time. "Try the demo" (or `?demo=1`) switches to a demo with a sample week and a demo clock that starts on a Sunday at 7 AM, so the whole loop can be shown in a few minutes.
-- Reminders appear inside the app when it's open: a banner on Home around a plan's time, and "Did you make it?" from 8 PM (or at the next open). Phone calendar reminders are in progress.
+- Reminders appear inside the app when it's open: a banner on Home around a plan's time, and "Did you make it?" from 8 PM (or at the next open). To be reminded with the app closed, "Add to calendar" puts a plan in the phone's own calendar with an alarm 30 minutes before; the event links back to the plan. A downloaded file can't update itself, so after a plan moves, Gonna offers the new time and the old event has to be deleted by hand.
 - Instagram has no public API for saved posts, so Gonna works from the shared link plus an optional screenshot.
 - Plans live on one device until accounts and sync exist.
 - The AI's confidence score is its own estimate, not a calibrated probability.

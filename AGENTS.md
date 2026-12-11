@@ -33,14 +33,17 @@ Working rules:
 - `src/app/(frontend)/GonnaApp.tsx` – the client entry: `ClockProvider` around `App`, which
   holds the current view and the screen flow and renders one screen at a time.
 - `src/components/screens/` – one file per screen (Home, Save, QuickSave, Details,
-  Screenshot, Confirm, Reschedule, Lock, Moment, CheckIn, StillWant, MyWeek).
+  Screenshot, Confirm, Reschedule, Lock, Moment, CheckIn, StillWant, MyWeek, FirstRun,
+  PlanMissing, InstallShortcut).
 - `src/components/ui/` – shared pieces: Icon, StatusBar, Header, WeekButton, PrimaryButton,
   ToastRegion, PlanRow, PlanConfirmation, WhenPicker, ReelLinkCard, PlanPicture, WeekGrid,
-  WeekClashCard, DemoClock.
+  WeekClashCard, DemoClock, DueBanner, CalendarButton, CalendarUpdateCard.
 - `src/hooks/` – `useMode` (real or demo; see below), `useClock` (the one "now"),
   `useStoredState` (localStorage),
   `usePlans`, `useCommitments` (My week and its clash queue), `useSaveFlow` (link → time →
-  details → reschedule), `useToast`, `useSpeechInput`, `useKeepFieldInView`.
+  details → reschedule), `useToast`, `useSpeechInput`, `useKeepFieldInView`, `useCalendar`
+  ("Add to calendar"), `useDemoControls` (the demo clock's set and reset), `useEntryRoute`
+  (what `/save?u=` and `/plan/<id>` open).
 - `src/lib/plans.ts` – the Plan and Commitment types, seed plans and week, formatting
   helpers, `findDuePlan`, `nextWeekWhen`. `src/lib/reel-extraction.ts`,
   `src/lib/screenshot.ts` (browser-side resize and thumbnail), `src/lib/week.ts`.
@@ -57,8 +60,12 @@ Working rules:
 - `src/app/(frontend)/layout.tsx`, `page.tsx`, `not-found.tsx` – root layout and routes.
 - `src/app/(frontend)/save/page.tsx` – `/save?u=<encoded reel link>`: opens the app on
   "When do you want to go?" for that link (falls back to the "Save a reel" link screen).
+- `src/app/(frontend)/plan/[id]/page.tsx` – `/plan/<id>`, the link inside a calendar event
+  (see Calendar reminders below).
 - `src/lib/reel-link.ts` – `parseReelLink` (http(s)-only link check shared by `/save?u=` and
   the in-app link field) and `describeReelLink`.
+- `src/lib/ics.ts` (the .ics file), `src/lib/calendar.ts` (moves and the "new time" offer),
+  `src/lib/shortcut.ts` (the iOS Shortcut's iCloud link). Pure; unit-tested.
 - `src/lib/free-time.ts` – the free-time engine (see Free time below).
 - `src/lib/my-week.ts` – a made-up student's week (not a real person's): the raw text, its
   commitments (the demo's seed week), the one clarifying question expected from parse-week
@@ -106,6 +113,36 @@ share state. Storage keys and the migration live in `src/lib/storage.ts`.
 - Data under the old keys (`gonna.plans`, `gonna.commitments`, `gonna.now`) is moved to the
   demo keys once (`migrateLegacyKeys`) and the old keys removed.
 - New ids come from `newId` (time plus a random part), never `Date.now()` alone.
+
+## Calendar reminders
+
+A web app can't wake a closed phone, so real reminders come from the phone's own calendar.
+Real mode only; the demo has no calendar (its dates are past and its data stays separate).
+
+- **Add to calendar** (`useCalendar`, `CalendarButton`, a 44px text link): on the Saved step
+  and on the moment card of a planned plan with a time. One tap downloads one .ics
+  (`buildIcs`): named by `calendarTitle` (the plan's name once it has one, else the type and
+  area the AI read, else "Gonna plan"; never "Saved reel"), start and end in UTC from the
+  device's time zone (90 minutes, trips 4 hours),
+  the area as the location if known, the reel link and `<this address>/plan/<id>` in the
+  notes, and an alarm 30 minutes before. Nothing reaches the calendar without the tap. The
+  tap records `calendarAddedFor` (the plan's time).
+- **Moves:** every change of a plan's time goes through `updatePlan`, which raises
+  `calendarSequence` (`applyPlanChanges`). The event's UID (`<id>@gonna`) never changes and
+  its SEQUENCE is that count, so a calendar that understands updates can replace the event.
+  A downloaded file still can't change an event, so once a plan that was added has moved,
+  Home shows "[Plan] moved to [time]" with "Add the new time" and "Not now"
+  (`findCalendarUpdate`, `calendarDismissedFor`), and the moment card offers "Add the new
+  time to my calendar". Both say "Delete the old event by hand: a downloaded file can't
+  change it."
+- **`/plan/<id>`** opens real mode (leaving the demo), skips the first run, waits until the
+  plans are read, then shows the plan's moment card, or "This plan isn't on this phone."
+  (`PlanMissingScreen`) with "Go to Home". Plans stay on the device and browser they were
+  saved on, which is why the link uses the address the plan was saved on.
+- **iOS Shortcut:** `docs/ios-shortcut.md`. `InstallShortcutScreen` exists, but the first-run
+  screen and Home only link to it once `shortcutInstallUrl` is a real iCloud link
+  (`shortcutAvailable`). Never show a placeholder or "coming soon" a user can reach.
+- No service worker, web push or analytics.
 
 ## Save flow
 
@@ -270,20 +307,25 @@ Use pnpm (`npx pnpm@10` if it isn't installed).
 - `node scripts/parse-week-live.mjs` – by hand, with `pnpm dev` running and the key set: sends
   the sample week to `/api/parse-week` (a real, billed Claude call) and checks the reply
   against `my-week.ts`. Not part of `pnpm test`.
-- `pnpm test:e2e` – with `pnpm dev` running, two suites in the installed Google Chrome via
+- `pnpm test:e2e` – with `pnpm dev` running, three suites in the installed Google Chrome via
   `playwright-core`: `scripts/e2e/clickthrough.mjs` walks the demo (demo mode, both ways into
   saving a reel, My week, outcomes); `scripts/e2e/real-time.mjs` checks real mode with
   Playwright's clock (first run, demo on and off, old keys, the banner, "Did you make it?"
-  catch-up, no past suggestions). `/api/analyze-reel` and `/api/parse-week` are mocked, and
+  catch-up, no past suggestions); `scripts/e2e/calendar.mjs` checks "Add to calendar" (the
+  downloaded .ics), moves, `/plan/<id>`, `/save?u=` links and the hidden Shortcut screen.
+  `/api/analyze-reel` and `/api/parse-week` are mocked, and
   Unsplash and Google Fonts are served locally (`scripts/e2e/offline.mjs`), so a flaky
   network can't stall a page load. Screenshots go to `test-results/e2e/` (git-ignored). Env:
   `E2E_BASE_URL`, `CHROME_PATH`, `E2E_SCREENSHOTS`.
 - `pnpm test:visual` – with `pnpm dev` running, captures every view at 390×844: the demo's
-  seeded and empty states and four real-mode views at fixed times
+  seeded and empty states and eight real-mode views at fixed times
   (`scripts/visual/snapshots.mjs`: mocked APIs, seed photos from `scripts/visual/fixtures/`,
-  reduced motion, waits for fonts and decoded images) and compares them pixel by pixel with
-  the latest approved set, `docs/visual/phase-2/` (what changed and why:
-  `docs/visual/phase-2/CHANGES.md`). A refactor must keep all 39 identical. When a change is
+  the real Archivo and Inter files from `scripts/visual/fixtures/fonts/` instead of Google
+  (`local-fonts.mjs`), fixed Chrome text flags, any request not to the app or a local fixture
+  logged as `OUTSIDE` and failing the run, reduced motion, waits for fonts
+  and decoded images; the pixel compare is `compare.mjs`) and compares them pixel by pixel with
+  the latest approved set, `docs/visual/phase-3/` (what changed and why:
+  `docs/visual/phase-3/CHANGES.md`). A refactor must keep all 43 identical. When a change is
   meant to look different, capture a new set with `--out <dir>`. `docs/visual/baseline/` is
   the case study's "before" set; never overwrite it without asking.
 

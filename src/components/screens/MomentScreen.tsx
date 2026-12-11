@@ -1,4 +1,5 @@
 import Image from 'next/image'
+import { CalendarButton } from '@/components/ui/CalendarButton'
 import { Icon } from '@/components/ui/Icon'
 import { StatusBar } from '@/components/ui/StatusBar'
 import { WeekButton } from '@/components/ui/WeekButton'
@@ -15,6 +16,7 @@ import {
   type View,
 } from '@/lib/plans'
 import { useClock } from '@/hooks/useClock'
+import { calendarOutOfDate } from '@/lib/calendar'
 
 export function MomentScreen({
   plan,
@@ -23,6 +25,7 @@ export function MomentScreen({
   onPush,
   navigate,
   onWeek,
+  onAddToCalendar,
 }: {
   plan: Plan
   commitments: Commitment[]
@@ -30,6 +33,8 @@ export function MomentScreen({
   onPush: () => void
   navigate: (view: View) => void
   onWeek: () => void
+  // Real mode only.
+  onAddToCalendar?: () => void
 }) {
   const { now } = useClock()
   const isNow =
@@ -99,6 +104,18 @@ export function MomentScreen({
           >
             Open original reel <Icon name="arrow" size={16} />
           </a>
+          {onAddToCalendar && plan.when && plan.outcome === 'planned' && (
+            <>
+              <CalendarButton onClick={onAddToCalendar} dark>
+                {calendarOutOfDate(plan) ? 'Add the new time to my calendar' : 'Add to calendar'}
+              </CalendarButton>
+              {calendarOutOfDate(plan) && (
+                <p className="calendar-note">
+                  Delete the old event by hand: a downloaded file can’t change it.
+                </p>
+              )}
+            </>
+          )}
         </div>
         <div className="moment-actions">
           <button className="primary-btn" onClick={() => onOutcome('went')}>

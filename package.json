@@ -9,8 +9,8 @@
     "start": "NODE_OPTIONS=\"${NODE_OPTIONS:-} --no-deprecation\" next start",
     "format": "oxfmt",
     "test": "node --test --disable-warning=ExperimentalWarning \"src/**/*.test.ts\"",
-    "test:e2e": "node scripts/e2e/clickthrough.mjs && node scripts/e2e/real-time.mjs",
-    "test:visual": "node scripts/visual/snapshots.mjs --out test-results/visual/current && node scripts/visual/snapshots.mjs --compare docs/visual/phase-2 test-results/visual/current"
+    "test:e2e": "node scripts/e2e/clickthrough.mjs && node scripts/e2e/real-time.mjs && node scripts/e2e/calendar.mjs",
+    "test:visual": "node scripts/visual/snapshots.mjs --out test-results/visual/current && node scripts/visual/snapshots.mjs --compare docs/visual/phase-3 test-results/visual/current"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.10.0",

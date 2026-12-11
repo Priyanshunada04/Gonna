@@ -1,6 +1,7 @@
 import { useClock } from '@/hooks/useClock'
 import { useMode } from '@/hooks/useMode'
 import { useStoredState } from '@/hooks/useStoredState'
+import { applyPlanChanges } from '@/lib/calendar'
 import { migratePlans, seedPlans, type Plan, type PlanOutcome } from '@/lib/plans'
 import { storageKeys } from '@/lib/storage'
 
@@ -9,14 +10,15 @@ import { storageKeys } from '@/lib/storage'
 export function usePlans() {
   const { now } = useClock()
   const { mode } = useMode()
-  const [plans, setPlans] = useStoredState(
+  const [plans, setPlans, loaded] = useStoredState(
     storageKeys(mode).plans,
     mode === 'demo' ? seedPlans : [],
     migratePlans,
   )
 
+  // A change of time counts as a move (the calendar event's SEQUENCE goes up).
   const updatePlan = (id: string, changes: Partial<Plan>) =>
-    setPlans(plans.map((plan) => (plan.id === id ? { ...plan, ...changes } : plan)))
+    setPlans(plans.map((plan) => (plan.id === id ? applyPlanChanges(plan, changes) : plan)))
 
   // Records an outcome and when (for Home's "This month"). Returns the updated plans.
   const recordOutcome = (id: string, outcome: PlanOutcome) => {
@@ -33,5 +35,5 @@ export function usePlans() {
       current.map((plan) => (plan.id === id ? { ...plan, outcome, resolvedAt } : plan)),
     )
 
-  return { plans, setPlans, updatePlan, recordOutcome, restoreOutcome }
+  return { plans, setPlans, updatePlan, recordOutcome, restoreOutcome, loaded }
 }

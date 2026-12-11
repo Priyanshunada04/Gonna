@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { CalendarButton } from '@/components/ui/CalendarButton'
 import { Header } from '@/components/ui/Header'
 import { Icon } from '@/components/ui/Icon'
 import { PlanConfirmation } from '@/components/ui/PlanConfirmation'
@@ -12,12 +13,15 @@ export function DetailsScreen({
   onName,
   onSkip,
   onWeek,
+  onAddToCalendar,
 }: {
   plan: Plan
   onScreenshot: () => void
   onName: (name: string) => void
   onSkip: () => void
   onWeek: () => void
+  // Real mode, for a plan with a time.
+  onAddToCalendar?: () => void
 }) {
   const [naming, setNaming] = useState(false)
   const [name, setName] = useState('')
@@ -27,6 +31,7 @@ export function DetailsScreen({
       <Header onWeek={onWeek} />
       <main className="content details-content">
         <PlanConfirmation lead="Saved for" when={plan.when} />
+        {onAddToCalendar && plan.when && <CalendarButton onClick={onAddToCalendar} />}
         <div>
           <span className="step-label">OPTIONAL</span>
           <h1>Want Gonna to fill in the details?</h1>

@@ -7,17 +7,20 @@
 //   node scripts/visual/snapshots.mjs --out test-results/visual/current
 //   node scripts/visual/snapshots.mjs --compare docs/visual/baseline test-results/visual/current
 //
-// `pnpm test:visual` captures into test-results/visual/current and compares with the
-// baseline. Deterministic on purpose: the demo clock is fixed (Sun, Nov 15, 7 AM), the two
-// APIs are mocked, the seed photos come from scripts/visual/fixtures instead of Unsplash,
-// motion is reduced, and each capture waits for fonts and every image.
+// `pnpm test:visual` captures into test-results/visual/current and compares with
+// docs/visual/phase-3. Deterministic on purpose: the demo clock is fixed (Sun, Nov 15, 7 AM),
+// the two APIs are mocked, the seed photos and the Google Fonts come from
+// scripts/visual/fixtures instead of the internet, Chrome rasterises text with fixed flags,
+// motion is reduced, and each capture waits for every font and image.
 //
 // Env: E2E_BASE_URL (default http://localhost:3000), CHROME_PATH (default: installed Chrome).
-import { mkdir, readdir, readFile, rm } from 'node:fs/promises'
+import { mkdir, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
 import { myWeekReply, myWeekText } from '../../src/lib/my-week.ts'
+import { compareSets } from './compare.mjs'
+import { renderFlags, serveFontsLocally } from './local-fonts.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const base = (process.env.E2E_BASE_URL || 'http://localhost:3000').replace(/\/$/, '')
@@ -58,92 +61,12 @@ const midtermReply = {
 const launch = () =>
   chromium.launch(
     process.env.CHROME_PATH
-      ? { executablePath: process.env.CHROME_PATH, headless: true }
-      : { channel: 'chrome', headless: true },
+      ? { executablePath: process.env.CHROME_PATH, headless: true, args: renderFlags }
+      : { channel: 'chrome', headless: true, args: renderFlags },
   )
 
 // ---------- compare
-if (args[0] === '--compare') {
-  const [before, after] = args.slice(1)
-  if (!before || !after) {
-    console.error('Usage: --compare <before dir> <after dir>')
-    process.exit(1)
-  }
-  const pngs = async (dir) => (await readdir(dir)).filter((name) => name.endsWith('.png')).sort()
-  const [a, b] = [await pngs(before), await pngs(after)]
-  const browser = await launch()
-  const page = await browser.newPage()
-  let failures = 0
-  for (const name of [...new Set([...a, ...b])].sort()) {
-    if (!a.includes(name) || !b.includes(name)) {
-      console.log(`FAIL  ${name}  (only in ${a.includes(name) ? before : after})`)
-      failures++
-      continue
-    }
-    const load = async (dir) =>
-      `data:image/png;base64,${(await readFile(path.join(dir, name))).toString('base64')}`
-    // Decode both in Chrome and compare every pixel; report how many differ and where.
-    const result = await page.evaluate(
-      async ([first, second]) => {
-        const pixels = async (src) => {
-          const image = new Image()
-          image.src = src
-          await image.decode()
-          const canvas = new OffscreenCanvas(image.width, image.height)
-          const context = canvas.getContext('2d')
-          context.drawImage(image, 0, 0)
-          return {
-            width: image.width,
-            height: image.height,
-            data: context.getImageData(0, 0, image.width, image.height).data,
-          }
-        }
-        const [x, y] = [await pixels(first), await pixels(second)]
-        if (x.width !== y.width || x.height !== y.height)
-          return { size: `${x.width}×${x.height} vs ${y.width}×${y.height}` }
-        let count = 0
-        let box = null
-        for (let i = 0; i < x.data.length; i += 4) {
-          if (
-            x.data[i] === y.data[i] &&
-            x.data[i + 1] === y.data[i + 1] &&
-            x.data[i + 2] === y.data[i + 2] &&
-            x.data[i + 3] === y.data[i + 3]
-          )
-            continue
-          count++
-          const [px, py] = [(i / 4) % x.width, Math.floor(i / 4 / x.width)]
-          box = box
-            ? [
-                Math.min(box[0], px),
-                Math.min(box[1], py),
-                Math.max(box[2], px),
-                Math.max(box[3], py),
-              ]
-            : [px, py, px, py]
-        }
-        return { count, box }
-      },
-      [await load(before), await load(after)],
-    )
-    const ok = !result.size && result.count === 0
-    if (!ok) failures++
-    console.log(
-      `${ok ? 'SAME' : 'FAIL'}  ${name}${
-        result.size
-          ? `  (size ${result.size})`
-          : result.count
-            ? `  (${result.count} pixels differ in ${result.box.join(',')})`
-            : ''
-      }`,
-    )
-  }
-  await browser.close()
-  console.log(
-    `\n${failures ? `${failures} DIFFERENT` : 'All snapshots identical'} (${b.length} compared)`,
-  )
-  process.exit(failures ? 1 : 0)
-}
+if (args[0] === '--compare') await compareSets(args[1], args[2], launch)
 
 // ---------- capture
 const outIndex = args.indexOf('--out')
@@ -158,6 +81,8 @@ await rm(outDir, { recursive: true, force: true })
 await mkdir(outDir, { recursive: true })
 const browser = await launch()
 let count = 0
+// Requests that were neither to the app nor answered from a local fixture (refused, logged).
+const outside = []
 
 // A fresh phone-sized page in demo mode. `empty`: no plans and no week on first load (the
 // seed is skipped). `real`: real mode instead, at that local time (America/Los_Angeles).
@@ -178,9 +103,19 @@ async function newPage({ empty = false, hours = '8 AM–5 PM', week = myWeekRepl
       localStorage.setItem('gonna.demo.plans', '[]')
       localStorage.setItem('gonna.demo.commitments', '[]')
     })
+  // Registered first, so it runs last: every request the routes below don't answer locally
+  // must be to the app itself. Anything else is refused and fails the run.
+  await page.route('**/*', (route) => {
+    const url = route.request().url()
+    if (new URL(url).origin === new URL(base).origin) return route.fallback()
+    outside.push(url)
+    console.log(`OUTSIDE  ${url}`)
+    return route.abort()
+  })
+  await serveFontsLocally(page)
   await page.route('https://images.unsplash.com/**', async (route) => {
     const id = Object.keys(fixtures).find((key) => route.request().url().includes(key))
-    if (!id) return route.abort()
+    if (!id) return route.fallback()
     return route.fulfill({
       status: 200,
       contentType: 'image/jpeg',
@@ -359,7 +294,7 @@ const seededOnly = {
   },
 }
 
-// Real mode (Phase 2), at fixed local times: Mon, Dec 7, 2026, 9 AM unless a view moves on.
+// Real mode (Phases 2 and 3), at fixed local times: Mon, Dec 7, 2026, 9 AM unless a view moves on.
 const realSave = async (page) => {
   await page.addInitScript(() => localStorage.setItem('gonna.firstRunDone', '1'))
   await toDetails(page)
@@ -387,6 +322,33 @@ const realViews = {
   'did-you-make-it-next-day': async ({ page }) => {
     await realSave(page)
     await reopenAt(page, '2026-12-08T08:30')
+  },
+  // Phase 3: "Add to calendar" on the Saved step and the moment card, Home's offer of a moved
+  // plan's new time, and /plan/<id> for a plan this browser doesn't have.
+  'saved-add-to-calendar': async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('gonna.firstRunDone', '1'))
+    await toDetails(page)
+  },
+  'moment-add-to-calendar': async ({ page }) => {
+    await realSave(page)
+    await page.locator('.plan-row').first().click()
+  },
+  'calendar-moved': async ({ page }) => {
+    await realSave(page)
+    await page.locator('.plan-row').first().click()
+    await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Add to calendar', exact: true }).click(),
+    ])
+    await page.getByRole('button', { name: 'Next week' }).click()
+    // Reopened, so the "Moved…" toast isn't in the picture.
+    await page.goto(base)
+    await page.locator('.calendar-update').waitFor()
+  },
+  'plan-not-on-this-phone': async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('gonna.firstRunDone', '1'))
+    await page.goto(`${base}/plan/reel-not-here`)
+    await page.locator('.plan-missing-content').waitFor()
   },
 }
 
@@ -419,4 +381,5 @@ for (const [state, list] of [
   }
 }
 await browser.close()
-console.log(`\n${count} snapshots in ${outDir}`)
+console.log(`\n${count} snapshots in ${outDir}, ${outside.length} outside requests`)
+if (outside.length) process.exitCode = 1

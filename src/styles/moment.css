@@ -233,6 +233,12 @@
 .moment-meta span:last-child b {
   color: var(--color-accent);
 }
+.calendar-note {
+  margin-top: var(--space-1);
+  color: var(--color-moment-text-muted);
+  font-size: var(--font-size-xs);
+}
+
 .moment-actions {
   display: flex;
   flex-direction: column;

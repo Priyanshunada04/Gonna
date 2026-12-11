@@ -187,6 +187,29 @@
   margin: var(--space-1) auto 0;
 }
 
+/* Real mode: a plan added to the calendar has moved; offers its new time. */
+.calendar-update {
+  margin-top: var(--space-4);
+  padding: var(--space-4) var(--space-4) var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+.calendar-update h2 {
+  font-size: var(--font-size-md);
+}
+.calendar-update p {
+  margin-top: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+.calendar-update-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0 calc(-1 * var(--space-3));
+}
+
 /* Real mode, first open: what Gonna does, then set up a week or try the demo. */
 .first-run-content {
   display: flex;
@@ -206,5 +229,17 @@
   flex-direction: column;
   gap: var(--space-2);
   margin-top: var(--space-4);
+}
+
+/* /plan/<id> when this browser doesn't have the plan. */
+.plan-missing-content {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-4);
+}
+.plan-missing-content h1 {
+  font-size: var(--font-size-3xl);
+  line-height: 1.05;
 }
 
