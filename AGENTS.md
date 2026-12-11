@@ -309,7 +309,8 @@ Use pnpm (`npx pnpm@10` if it isn't installed).
   against `my-week.ts`. Not part of `pnpm test`.
 - `pnpm test:e2e` – with `pnpm dev` running, three suites in the installed Google Chrome via
   `playwright-core`: `scripts/e2e/clickthrough.mjs` walks the demo (demo mode, both ways into
-  saving a reel, My week, outcomes); `scripts/e2e/real-time.mjs` checks real mode with
+  saving a reel, My week, outcomes; its sections are in `scripts/e2e/demo/`, helpers in
+  `demo/lib.mjs` and `demo/week-lib.mjs`); `scripts/e2e/real-time.mjs` checks real mode with
   Playwright's clock (first run, demo on and off, old keys, the banner, "Did you make it?"
   catch-up, no past suggestions); `scripts/e2e/calendar.mjs` checks "Add to calendar" (the
   downloaded .ics), moves, `/plan/<id>`, `/save?u=` links and the hidden Shortcut screen.
