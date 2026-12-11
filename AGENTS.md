@@ -320,7 +320,9 @@ Use pnpm (`npx pnpm@10` if it isn't installed).
 - `pnpm test:visual` – with `pnpm dev` running, captures every view at 390×844: the demo's
   seeded and empty states and eight real-mode views at fixed times
   (`scripts/visual/snapshots.mjs`: mocked APIs, seed photos from `scripts/visual/fixtures/`,
-  reduced motion, waits for fonts and decoded images) and compares them pixel by pixel with
+  the real Archivo and Inter files from `scripts/visual/fixtures/fonts/` instead of Google
+  (`local-fonts.mjs`; no internet), fixed Chrome text flags, reduced motion, waits for fonts
+  and decoded images; the pixel compare is `compare.mjs`) and compares them pixel by pixel with
   the latest approved set, `docs/visual/phase-3/` (what changed and why:
   `docs/visual/phase-3/CHANGES.md`). A refactor must keep all 43 identical. When a change is
   meant to look different, capture a new set with `--out <dir>`. `docs/visual/baseline/` is
