@@ -3,8 +3,8 @@
 // zone (local plan times become UTC); unit-tested in ics.test.ts.
 //
 // The event's UID never changes for a plan, and SEQUENCE goes up each time the plan moves,
-// so a calendar that understands updates can replace the old event. A downloaded file still
-// can't change an event by itself, so the app also says to delete the old one by hand.
+// so a calendar that understands updates replaces the old event (macOS Calendar does). One
+// that doesn't keeps both, so the app also says to delete the old one if it's still there.
 
 import { planMinutes } from './free-time.ts'
 

@@ -21,8 +21,18 @@ first-run screen and Home are unchanged.
 | --- | --- |
 | `real-40-saved-add-to-calendar` | The Saved step right after "Save the plan": "Add to calendar" (calendar icon, 44px tall) under "Saved for Mon, Dec 7, 10 AM". |
 | `real-41-moment-add-to-calendar` | The plan's moment card: "Add to calendar" under "Open original reel". |
-| `real-42-calendar-moved` | Home after a plan that was added to the calendar moved to next week: "Saved reel moved to Mon, Dec 14, 10 AM", "Your calendar still has the old time. Delete the old event by hand: a downloaded file can't change it.", with "Add the new time" and "Not now". |
+| `real-42-calendar-moved` | Home after a plan that was added to the calendar moved to next week: "Saved reel moved to Mon, Dec 14, 10 AM", "If your calendar still shows the old time, delete that one.", with "Add the new time" and "Not now". |
 | `real-43-plan-not-on-this-phone` | `/plan/<id>` for a plan this browser doesn't have: "This plan isn't on this phone." and "Go to Home". |
+
+## Dec 11, 2026: new wording when a plan in the calendar moves
+
+`real-42-calendar-moved` was captured again; the other 42 images are unchanged. Home's offer
+(and the moment card's note, which no snapshot shows) used to say "Your calendar still has
+the old time. Delete the old event by hand: a downloaded file can't change it." It now says
+"If your calendar still shows the old time, delete that one." Why: on the Mac test, Calendar
+replaced the moved event in place (same UID, higher SEQUENCE) instead of adding a second
+one, so "delete by hand" was wrong there. Calendars that don't update keep both events, so
+the line still covers them.
 
 ## Known issue: `seeded-01-home` can be flaky
 

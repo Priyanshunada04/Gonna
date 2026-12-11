@@ -133,8 +133,8 @@ Real mode only; the demo has no calendar (its dates are past and its data stays 
   A downloaded file still can't change an event, so once a plan that was added has moved,
   Home shows "[Plan] moved to [time]" with "Add the new time" and "Not now"
   (`findCalendarUpdate`, `calendarDismissedFor`), and the moment card offers "Add the new
-  time to my calendar". Both say "Delete the old event by hand: a downloaded file can't
-  change it."
+  time to my calendar". Both say "If your calendar still shows the old time, delete that
+  one." (macOS Calendar replaces the event in place: same UID, higher SEQUENCE.)
 - **`/plan/<id>`** opens real mode (leaving the demo), skips the first run, waits until the
   plans are read, then shows the plan's moment card, or "This plan isn't on this phone."
   (`PlanMissingScreen`) with "Go to Home". Plans stay on the device and browser they were

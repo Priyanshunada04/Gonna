@@ -111,7 +111,7 @@ export function MomentScreen({
               </CalendarButton>
               {calendarOutOfDate(plan) && (
                 <p className="calendar-note">
-                  Delete the old event by hand: a downloaded file can’t change it.
+                  If your calendar still shows the old time, delete that one.
                 </p>
               )}
             </>
