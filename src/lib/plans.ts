@@ -8,6 +8,7 @@ import {
   nextWeekTime,
   parseOpenHours,
 } from '@/lib/free-time'
+import { placeholderTitle } from '@/lib/ics'
 import { myWeekCommitments } from '@/lib/my-week'
 import { describeReelLink, parseReelLink } from '@/lib/reel-link'
 
@@ -149,7 +150,7 @@ export const formatPlanTime = formatPlanDateTime
 // What the "When?" screen saves: a time from the free-time engine, or none (Someday).
 export type WhenChoice = { when: string | null; freeUntil?: string }
 
-export const savedPlaceholderTitle = 'Saved reel'
+export const savedPlaceholderTitle = placeholderTitle
 
 export const planMeta = (plan: Plan) =>
   [plan.type, plan.area].filter(Boolean).join(' · ') ||

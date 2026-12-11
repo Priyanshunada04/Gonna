@@ -56,8 +56,8 @@ Requires Node 24 and pnpm 9 to 11 (`npx pnpm@10` works without a global install)
 
 ## Tests
 
-- `npx pnpm@10 test`: 131 unit tests for the free-time engine, week parsing, outcomes, real-time check-ins, storage, the API guard, calendar files and shared links
-- `npx pnpm@10 test:e2e`: 326 end-to-end checks with Playwright: 215 walking the demo, 57 for real time and 54 for calendar reminders and plan links (start the dev server first)
+- `npx pnpm@10 test`: 134 unit tests for the free-time engine, week parsing, outcomes, real-time check-ins, storage, the API guard, calendar files and shared links
+- `npx pnpm@10 test:e2e`: 332 end-to-end checks with Playwright: 215 walking the demo, 57 for real time and 60 for calendar reminders and plan links (start the dev server first)
 - `npx pnpm@10 test:visual`: 43 screenshots of every view, compared pixel by pixel with the latest approved set (`docs/visual/`)
 - `scripts/parse-week-live.mjs` calls the real API and costs money, so it isn't part of the test run
 - Live-run results (date, checks passed, output tokens) go in the commit message of the change they test, and the largest output size goes in `AGENTS.md` under API protection

@@ -71,10 +71,29 @@ export const planLink = (origin: string, id: string) =>
 
 export const calendarUid = (id: string) => `${id}@gonna`
 
+// A plan's title before it has a name (plans.ts uses it as savedPlaceholderTitle).
+export const placeholderTitle = 'Saved reel'
+
+// The event's name, which is what the alarm shows: the plan's name once it has one (the
+// place or activity the AI read from the screenshot, or a name typed in), otherwise what
+// the read did find (type and area), and "Gonna plan" only when it found nothing.
+export function calendarTitle({
+  title,
+  type,
+  area,
+}: Pick<CalendarPlan, 'title' | 'type' | 'area'>) {
+  const name = title.trim()
+  if (name && name !== placeholderTitle) return name
+  const kind = type.trim()
+  const read = [kind && kind[0].toUpperCase() + kind.slice(1), area.trim()].filter(Boolean)
+  return read.join(' · ') || 'Gonna plan'
+}
+
 // The .ics text for one plan. `origin` is the address the plan was saved on (its link only
 // works there, since plans stay on the device); `now` is the DTSTAMP, as a Date.
 export function buildIcs(plan: CalendarPlan, origin: string, now: Date) {
   const start = utcStamp(plan.when)
+  const title = escapeText(calendarTitle(plan))
   const notes = [`Reel: ${plan.reelUrl}`, `Plan in Gonna: ${planLink(origin, plan.id)}`]
   const lines = [
     'BEGIN:VCALENDAR',
@@ -88,13 +107,13 @@ export function buildIcs(plan: CalendarPlan, origin: string, now: Date) {
     `DTSTAMP:${compact(now)}`,
     `DTSTART:${start}`,
     `DTEND:${plusMinutes(start, planMinutes(plan.type))}`,
-    `SUMMARY:${escapeText(plan.title)}`,
+    `SUMMARY:${title}`,
     ...(plan.area.trim() ? [`LOCATION:${escapeText(plan.area.trim())}`] : []),
     `DESCRIPTION:${escapeText(notes.join('\n'))}`,
     `URL:${planLink(origin, plan.id)}`,
     'BEGIN:VALARM',
     'ACTION:DISPLAY',
-    `DESCRIPTION:${escapeText(plan.title)}`,
+    `DESCRIPTION:${title}`,
     `TRIGGER:-PT${alarmMinutes}M`,
     'END:VALARM',
     'END:VEVENT',
@@ -103,12 +122,12 @@ export function buildIcs(plan: CalendarPlan, origin: string, now: Date) {
   return `${lines.map(foldLine).join('\r\n')}\r\n`
 }
 
-// "gonna-taco-spot.ics"
-export const icsFileName = (title: string) =>
-  `gonna-${
-    title
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '')
-      .slice(0, 40) || 'plan'
-  }.ics`
+// "gonna-taco-spot.ics" for the event's name ("gonna-plan.ics" for "Gonna plan").
+export function icsFileName(title: string) {
+  const slug = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 40)
+  return `${slug.startsWith('gonna') ? slug : `gonna-${slug || 'plan'}`}.ics`
+}

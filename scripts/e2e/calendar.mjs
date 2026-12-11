@@ -103,7 +103,12 @@ const calendarButton = (page, name = 'Add to calendar') =>
   check('nothing downloaded before the tap', downloads.length === 0)
   check('not added before the tap', !plan?.calendarAddedFor)
   const { name, ics } = await tapCalendar(page, button)
-  check('one .ics file', name === 'gonna-saved-reel.ics', name)
+  check('one .ics file', name === 'gonna-plan.ics', name)
+  check(
+    'no name read yet: "Gonna plan", not "Saved reel"',
+    field(ics, 'SUMMARY') === 'Gonna plan',
+    field(ics, 'SUMMARY'),
+  )
   check(
     'starts at the plan’s time, in UTC',
     field(ics, 'DTSTART') === utc(plan.when),
@@ -128,6 +133,23 @@ const calendarButton = (page, name = 'Add to calendar') =>
     (await realPlans(page)).at(-1)?.calendarAddedFor === plan.when,
   )
   check('exactly one download', downloads.length === 1)
+
+  // Named afterwards, then moved: the new file carries the name, same UID, SEQUENCE 1.
+  await page.getByRole('button', { name: /Name it in a few words/ }).click()
+  await page.getByLabel('Name it in a few words').fill('Butter & Crumble')
+  await page.getByRole('button', { name: 'Save name' }).click()
+  await page.locator('.plan-row').first().click()
+  await page.getByRole('button', { name: 'Next week' }).click()
+  const renamed = await tapCalendar(page, calendarButton(page, 'Add the new time'))
+  check(
+    'the new file carries the name',
+    field(renamed.ics, 'SUMMARY') === 'Butter & Crumble',
+    field(renamed.ics, 'SUMMARY'),
+  )
+  check('and the alarm shows it', renamed.ics.includes('DESCRIPTION:Butter & Crumble'))
+  check('same UID after the rename and move', field(renamed.ics, 'UID') === field(ics, 'UID'))
+  check('SEQUENCE 1', field(renamed.ics, 'SEQUENCE') === '1', field(renamed.ics, 'SEQUENCE'))
+  check('named file', renamed.name === 'gonna-butter-crumble.ics', renamed.name)
   check('no page errors', errors.length === 0, errors.join(' | '))
   await context.close()
 }

@@ -23,3 +23,12 @@ first-run screen and Home are unchanged.
 | `real-41-moment-add-to-calendar` | The plan's moment card: "Add to calendar" under "Open original reel". |
 | `real-42-calendar-moved` | Home after a plan that was added to the calendar moved to next week: "Saved reel moved to Mon, Dec 14, 10 AM", "Your calendar still has the old time. Delete the old event by hand: a downloaded file can't change it.", with "Add the new time" and "Not now". |
 | `real-43-plan-not-on-this-phone` | `/plan/<id>` for a plan this browser doesn't have: "This plan isn't on this phone." and "Go to Home". |
+
+## Known issue: `seeded-01-home` can be flaky
+
+Once while Phase 3 was being checked (Dec 11, 2026), `pnpm test:visual` reported
+`seeded-01-home.png` as different from the approved image: 1,081 pixels in x 24–73,
+y 328–377, the 49×49 thumbnail of the first seed plan on demo Home. The next runs matched
+exactly, and no Phase 3 change touches the demo's Home. It looks like a capture-timing race
+with that seed photo (served from `scripts/visual/fixtures/`), not a change in the app. If
+it shows up, rerun before treating it as a real difference.

@@ -1,12 +1,15 @@
 // Unit tests for "Add to calendar" (.ics). Run with `pnpm test`.
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
+import { applyPlanChanges } from './calendar.ts'
 import {
   buildIcs,
+  calendarTitle,
   calendarUid,
   escapeText,
   foldLine,
   icsFileName,
+  placeholderTitle,
   planLink,
   utcStamp,
   type CalendarPlan,
@@ -114,6 +117,41 @@ describe('buildIcs', () => {
   })
 })
 
+describe('the event name (what the alarm shows)', () => {
+  const saved = { ...taco, title: placeholderTitle, type: '', area: '', outcome: 'planned' }
+
+  test('the place or activity the read found, not "Saved reel"', () => {
+    const read = { ...saved, title: 'Butter & Crumble', type: 'bakery', area: 'Mission' }
+    const ics = buildIcs(read, origin, stamp)
+    assert.equal(field(ics, 'SUMMARY'), 'Butter & Crumble')
+    const alarm = lines(ics).slice(lines(ics).indexOf('BEGIN:VALARM'))
+    assert.ok(alarm.includes('DESCRIPTION:Butter & Crumble'))
+    assert.equal(calendarTitle({ ...saved, title: 'Sunset hike' }), 'Sunset hike')
+  })
+
+  test('what the read did find when it found no name, and "Gonna plan" only for nothing', () => {
+    assert.equal(calendarTitle({ ...saved, type: 'bakery', area: 'Mission' }), 'Bakery · Mission')
+    assert.equal(calendarTitle({ ...saved, area: 'Inner Sunset' }), 'Inner Sunset')
+    assert.equal(calendarTitle(saved), 'Gonna plan')
+    assert.equal(calendarTitle({ ...saved, title: '  ' }), 'Gonna plan')
+    assert.equal(field(buildIcs(saved, origin, stamp), 'SUMMARY'), 'Gonna plan')
+    assert.ok(!buildIcs(saved, origin, stamp).includes(placeholderTitle))
+  })
+
+  test('a moved plan that got a name since: same UID, higher SEQUENCE, the new name', () => {
+    const first = buildIcs(saved, origin, stamp)
+    const named = applyPlanChanges(saved, { title: 'Butter & Crumble', area: 'Mission' })
+    const moved = applyPlanChanges(named, { when: '2026-12-19T18:00' })
+    const again = buildIcs(moved, origin, stamp)
+    assert.equal(field(first, 'SUMMARY'), 'Gonna plan')
+    assert.equal(field(again, 'UID'), field(first, 'UID'))
+    assert.equal(field(first, 'SEQUENCE'), '0')
+    assert.equal(field(again, 'SEQUENCE'), '1')
+    assert.equal(field(again, 'SUMMARY'), 'Butter & Crumble')
+    assert.equal(field(again, 'DTSTART'), '20261220T020000Z')
+  })
+})
+
 describe('text and names', () => {
   test('escapes commas, semicolons, backslashes and line breaks', () => {
     assert.equal(escapeText('Tacos, beer; a\\b\nnext'), 'Tacos\\, beer\\; a\\\\b\\nnext')
@@ -130,5 +168,6 @@ describe('text and names', () => {
     assert.equal(planLink(origin, 'a b'), 'https://gonnaai.vercel.app/plan/a%20b')
     assert.equal(icsFileName('Taco spot in the Mission!'), 'gonna-taco-spot-in-the-mission.ics')
     assert.equal(icsFileName('☕'), 'gonna-plan.ics')
+    assert.equal(icsFileName('Gonna plan'), 'gonna-plan.ics')
   })
 })

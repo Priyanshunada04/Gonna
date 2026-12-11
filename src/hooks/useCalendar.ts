@@ -1,5 +1,5 @@
 import { useMode } from '@/hooks/useMode'
-import { buildIcs, icsFileName } from '@/lib/ics'
+import { buildIcs, calendarTitle, icsFileName } from '@/lib/ics'
 import { type Plan } from '@/lib/plans'
 
 // Real mode's "Add to calendar": one tap hands the phone a .ics file for the plan (the
@@ -22,7 +22,7 @@ export function useCalendar({
     const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }))
     const link = document.createElement('a')
     link.href = url
-    link.download = icsFileName(plan.title)
+    link.download = icsFileName(calendarTitle(plan))
     document.body.append(link)
     link.click()
     link.remove()

@@ -121,7 +121,9 @@ Real mode only; the demo has no calendar (its dates are past and its data stays 
 
 - **Add to calendar** (`useCalendar`, `CalendarButton`, a 44px text link): on the Saved step
   and on the moment card of a planned plan with a time. One tap downloads one .ics
-  (`buildIcs`): start and end in UTC from the device's time zone (90 minutes, trips 4 hours),
+  (`buildIcs`): named by `calendarTitle` (the plan's name once it has one, else the type and
+  area the AI read, else "Gonna plan"; never "Saved reel"), start and end in UTC from the
+  device's time zone (90 minutes, trips 4 hours),
   the area as the location if known, the reel link and `<this address>/plan/<id>` in the
   notes, and an alarm 30 minutes before. Nothing reaches the calendar without the tap. The
   tap records `calendarAddedFor` (the plan's time).
