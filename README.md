@@ -58,6 +58,7 @@ Requires Node 24 and pnpm 9 to 11 (`npx pnpm@10` works without a global install)
 
 - `npx pnpm@10 test`: 90 unit tests for the free-time engine, week parsing, outcomes and the API guard
 - `npx pnpm@10 test:e2e`: 215 end-to-end checks with Playwright (start the dev server first)
+- `npx pnpm@10 test:visual`: 35 screenshots of every view, compared pixel by pixel with `docs/visual/baseline/`
 - `scripts/parse-week-live.mjs` calls the real API and costs money, so it isn't part of the test run
 
 <!-- Counts as of Nov 30, 2026. Update them after each phase. -->

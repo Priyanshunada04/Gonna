@@ -30,9 +30,32 @@ Working rules:
 
 ## Layout
 
-- `src/app/(frontend)/GonnaApp.tsx` – the whole UI as one client component (all screens,
-  demo data, navigation, screenshot upload + browser-side resize).
-- `src/app/(frontend)/styles.css` – all styles (hand-written classes + `@import 'tailwindcss'`).
+- `src/app/(frontend)/GonnaApp.tsx` – the client entry: `ClockProvider` around `App`, which
+  holds the current view and the screen flow and renders one screen at a time.
+- `src/components/screens/` – one file per screen (Home, Save, QuickSave, Details,
+  Screenshot, Confirm, Reschedule, Lock, Moment, CheckIn, StillWant, MyWeek).
+- `src/components/ui/` – shared pieces: Icon, StatusBar, Header, WeekButton, PrimaryButton,
+  ToastRegion, PlanRow, PlanConfirmation, WhenPicker, ReelLinkCard, PlanPicture, WeekGrid,
+  WeekClashCard, DemoClock.
+- `src/hooks/` – `useClock` (the one "now"; see below), `useStoredState` (localStorage),
+  `usePlans`, `useCommitments` (My week and its clash queue), `useSaveFlow` (link → time →
+  details → reschedule), `useToast`, `useSpeechInput`, `useKeepFieldInView`.
+- `src/lib/plans.ts` – the Plan and Commitment types, seed plans and week, formatting
+  helpers, `findDuePlan`, `nextWeekWhen`. `src/lib/reel-extraction.ts`,
+  `src/lib/screenshot.ts` (browser-side resize and thumbnail), `src/lib/week.ts`.
+- `src/app/(frontend)/styles.css` – the CSS entry: Google Fonts, `@import 'tailwindcss'`,
+  then `src/styles/tokens.css` and the parts in `src/styles/` in cascade order (base, voice,
+  home, save, confirm, moment, my-week, demo-clock, layout, controls, a11y). Keep that
+  order; add new rules to the part they belong to.
+- `src/styles/tokens.css` – every color, type size, spacing step, radius, shadow and motion
+  duration, named by role (`--color-accent`, `--color-text-muted`, `--radius-card`,
+  `--shadow-toast`, `--duration-toast`). Use tokens, never raw values, in the parts.
+- Keep files in `src/app`, `src/components`, `src/hooks` and `src/styles` under about 400
+  lines.
+
+`now` comes from `useClock()` everywhere (format "YYYY-MM-DDTHH:MM"). For now it's the demo
+clock (`gonna.now`, starting Sun, Nov 15, 7 AM); setting it through `DemoClock` goes through
+`setDemoNow` in `App`, which opens the notification or "Did you make it?".
 - `src/app/(frontend)/layout.tsx`, `page.tsx`, `not-found.tsx` – root layout and routes.
 - `src/app/(frontend)/save/page.tsx` – `/save?u=<encoded reel link>`: opens the app on
   "When do you want to go?" for that link (falls back to the "Save a reel" link screen).
@@ -139,8 +162,9 @@ The demo clock starts on Sun, Nov 15, 7 AM (a bakery's top pick is "Today 8 AM �
   it go" offer Undo, which restores the item as it was.
 - "Not now" on the notification and "Did you make it?", "Decide later" on "Still want this?":
   back to Home, nothing recorded.
-- Spacing scale 4/8/12/16/24/32/48 and type scale 12/14/16/20/24/30/36 (`--s-*`, `--t-*` in
-  styles.css). Tap targets ≥ 44px, ≥ 8px apart. Helper text uses `--grey-3` (≥ 4.5:1);
+- Spacing scale 4/8/12/16/24/32/48 and type scale 12/14/16/20/24/30/36 (`--space-*`,
+  `--font-size-*` in `src/styles/tokens.css`). Tap targets ≥ 44px (`--tap-target`), ≥ 8px
+  apart. Helper text uses `--color-text-muted` (≥ 4.5:1);
   never rely on placeholders for hints. Visible `:focus-visible` everywhere; animations off
   under `prefers-reduced-motion`. Safe areas via `env(safe-area-inset-*)`; the frame fits
   short phones (no min-height).
@@ -222,6 +246,12 @@ Use pnpm (`npx pnpm@10` if it isn't installed).
   My week (`scripts/e2e/clickthrough.mjs`) in the installed Google Chrome via
   `playwright-core`. `/api/analyze-reel` and `/api/parse-week` are mocked. Screenshots go to
   `test-results/e2e/` (git-ignored). Env: `E2E_BASE_URL`, `CHROME_PATH`, `E2E_SCREENSHOTS`.
+- `pnpm test:visual` – with `pnpm dev` running, captures every view at 390×844 in the seeded
+  and the empty state (`scripts/visual/snapshots.mjs`: fixed demo clock, mocked APIs, seed
+  photos from `scripts/visual/fixtures/`, reduced motion) and compares them pixel by pixel
+  with `docs/visual/baseline/`. A refactor must keep all 35 identical. When a change is meant
+  to look different, capture a new set with `--out <dir>`; the baseline is the case study's
+  "before" set, so don't overwrite it without asking.
 
 ## Rules
 

@@ -1071,6 +1071,10 @@ const storedPlan = (page, id) =>
   const typed = await newPage()
   await openMyWeek(typed.page)
   await typed.page.getByRole('button', { name: 'or type it instead' }).click()
+  // Focus moves in once React has drawn the box (a timer after the click); wait for it.
+  await typed.page
+    .waitForFunction(() => document.activeElement?.id === 'week-text', null, { timeout: 2000 })
+    .catch(() => {})
   check(
     'or type it instead: a labeled box, focused',
     (await text(typed.page, 'label[for=week-text]')) === 'Your week, in your words' &&
