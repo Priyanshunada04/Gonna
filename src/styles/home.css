@@ -231,3 +231,15 @@
   margin-top: var(--space-4);
 }
 
+/* /plan/<id> when this browser doesn't have the plan. */
+.plan-missing-content {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-4);
+}
+.plan-missing-content h1 {
+  font-size: var(--font-size-3xl);
+  line-height: 1.05;
+}
+

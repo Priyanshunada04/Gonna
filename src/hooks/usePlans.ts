@@ -10,7 +10,7 @@ import { storageKeys } from '@/lib/storage'
 export function usePlans() {
   const { now } = useClock()
   const { mode } = useMode()
-  const [plans, setPlans] = useStoredState(
+  const [plans, setPlans, loaded] = useStoredState(
     storageKeys(mode).plans,
     mode === 'demo' ? seedPlans : [],
     migratePlans,
@@ -35,5 +35,5 @@ export function usePlans() {
       current.map((plan) => (plan.id === id ? { ...plan, outcome, resolvedAt } : plan)),
     )
 
-  return { plans, setPlans, updatePlan, recordOutcome, restoreOutcome }
+  return { plans, setPlans, updatePlan, recordOutcome, restoreOutcome, loaded }
 }

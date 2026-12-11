@@ -25,5 +25,6 @@ export function useStoredState<T>(key: string, initialValue: T, migrate?: (saved
       // Storage full or blocked: keep working in memory rather than crashing the app.
     }
   }, [key, loaded, value])
-  return [value, setValue] as const
+  // `loaded`: what was stored has been read (until then, value is initialValue).
+  return [value, setValue, loaded] as const
 }

@@ -13,6 +13,7 @@ import { HomeScreen } from '@/components/screens/HomeScreen'
 import { LockScreen } from '@/components/screens/LockScreen'
 import { MomentScreen } from '@/components/screens/MomentScreen'
 import { MyWeekScreen } from '@/components/screens/MyWeekScreen'
+import { PlanMissingScreen } from '@/components/screens/PlanMissingScreen'
 import { QuickSaveScreen } from '@/components/screens/QuickSaveScreen'
 import { RescheduleScreen } from '@/components/screens/RescheduleScreen'
 import { SaveScreen } from '@/components/screens/SaveScreen'
@@ -23,28 +24,24 @@ import { ToastRegion } from '@/components/ui/ToastRegion'
 import { useCalendar } from '@/hooks/useCalendar'
 import { ClockProvider, useClock } from '@/hooks/useClock'
 import { useCommitments } from '@/hooks/useCommitments'
+import { useDemoControls } from '@/hooks/useDemoControls'
 import { useKeepFieldInView } from '@/hooks/useKeepFieldInView'
 import { ModeProvider, useMode } from '@/hooks/useMode'
 import { usePlans } from '@/hooks/usePlans'
 import { useSaveFlow } from '@/hooks/useSaveFlow'
 import { useToast } from '@/hooks/useToast'
-import {
-  findDuePlan,
-  formatPlanTime,
-  nextWeekWhen,
-  type PlanOutcome,
-  seedNow,
-  seedPlans,
-  type View,
-} from '@/lib/plans'
+import { formatPlanTime, nextWeekWhen, type PlanOutcome, seedPlans, type View } from '@/lib/plans'
 
 function App({
   initialView = 'home',
   sharedReelUrl,
+  planId,
 }: {
   initialView?: View
   // From /save?u=, already validated by parseReelLink.
   sharedReelUrl?: string
+  // From /plan/<id> (initialView 'plan-link').
+  planId?: string
 }) {
   const { mode, firstRunDone, enterDemo, exitDemo, finishFirstRun } = useMode()
   const [view, setView] = useState<View>(() => {
@@ -54,13 +51,13 @@ function App({
   })
   // Where My week's back button returns to (it opens from every screen).
   const [weekFrom, setWeekFrom] = useState<View>('home')
-  const { now, setNow } = useClock()
+  const { now } = useClock()
   const { toast, say, closeToast } = useToast()
-  const { plans, setPlans, updatePlan, recordOutcome, restoreOutcome } = usePlans()
+  const { plans, setPlans, updatePlan, recordOutcome, restoreOutcome, loaded } = usePlans()
   const { commitments, changeWeek, removeCommitment, weekClash, answerWeekClash, resetWeek } =
     useCommitments({ plans, updatePlan, say })
   const { calendarOn, addToCalendar, dismissCalendarUpdate } = useCalendar({ updatePlan, say })
-  const [selectedPlanId, setSelectedPlanId] = useState(seedPlans[0].id)
+  const [selectedPlanId, setSelectedPlanId] = useState(planId ?? seedPlans[0].id)
   const {
     reelUrl,
     setReelUrl,
@@ -87,6 +84,16 @@ function App({
     setSelectedPlanId,
   })
   const selectedPlan = plans.find(({ id }) => id === selectedPlanId) ?? plans[0] ?? seedPlans[0]
+  const { setDemoNow, resetDemo } = useDemoControls({
+    plans,
+    setPlans,
+    view,
+    setView,
+    setSelectedPlanId,
+    resetWeek,
+    resetSaveFlow,
+    closeToast,
+  })
   const frame = useRef<HTMLDivElement>(null)
 
   // Once the shared link has been used (or left), drop ?u= so a refresh can't save it twice.
@@ -97,6 +104,12 @@ function App({
   }, [initialView, view])
 
   useKeepFieldInView(frame)
+
+  // /plan/<id>: once the plans are read, that plan's moment card, or plan-missing.
+  useEffect(() => {
+    if (view !== 'plan-link' || !loaded) return
+    setView(plans.some(({ id }) => id === planId) ? 'moment' : 'plan-missing')
+  }, [view, loaded, plans, planId])
 
   // Real mode, on every tick and every open, from Home: "Did you make it?" for a plan whose
   // evening has come (or was missed in the last 7 days), oldest first, once per plan.
@@ -154,33 +167,6 @@ function App({
     say(`Moved ${selectedPlan.title} to ${formatPlanTime(when)}.`)
   }
 
-  // Moving the demo clock into a plan's check-in window is what brings up the notification;
-  // to 8 PM or later on a plan's day, "Did you make it?".
-  const setDemoNow = (value: string) => {
-    setNow(value)
-    const due = findDuePlan(plans, value)
-    const checkIn = due ? undefined : findCheckInPlan(plans, value)
-    if (due) {
-      setSelectedPlanId(due.id)
-      setView('lock')
-    } else if (checkIn) {
-      setSelectedPlanId(checkIn.id)
-      setView('checkin')
-    } else if (view === 'lock' || view === 'checkin') {
-      setView('home')
-    }
-  }
-
-  const resetDemo = () => {
-    resetWeek()
-    setPlans(seedPlans)
-    setNow(seedNow)
-    setSelectedPlanId(seedPlans[0].id)
-    resetSaveFlow()
-    closeToast()
-    setView('home')
-  }
-
   const renderView = () => {
     switch (view) {
       case 'first-run':
@@ -192,6 +178,15 @@ function App({
               setView('week')
             }}
             onTryDemo={enterDemo}
+          />
+        )
+      case 'plan-link':
+        return <div className="screen" aria-busy="true" />
+      case 'plan-missing':
+        return (
+          <PlanMissingScreen
+            onHome={() => setView(firstRunDone ? 'home' : 'first-run')}
+            onWeek={openWeek}
           />
         )
       case 'week':
@@ -390,7 +385,7 @@ const loadingFrame = (
 
 export default function GonnaApp(props: AppProps) {
   return (
-    <ModeProvider loading={loadingFrame}>
+    <ModeProvider loading={loadingFrame} forceReal={!!props.planId}>
       <ModeScope {...props} />
     </ModeProvider>
   )

@@ -29,7 +29,16 @@ const store = (key: string, value: string) => {
   }
 }
 
-export function ModeProvider({ children, loading }: { children: ReactNode; loading: ReactNode }) {
+export function ModeProvider({
+  children,
+  loading,
+  forceReal,
+}: {
+  children: ReactNode
+  loading: ReactNode
+  // /plan/<id>: a calendar link always opens a real plan, so it leaves the demo.
+  forceReal?: boolean
+}) {
   const [state, setState] = useState<{ mode: Mode; firstRunDone: boolean } | null>(null)
 
   useEffect(() => {
@@ -48,7 +57,12 @@ export function ModeProvider({ children, loading }: { children: ReactNode; loadi
       url.searchParams.delete('demo')
       window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`)
     }
+    if (forceReal && mode === 'demo') {
+      mode = 'real'
+      store(modeKey, 'real')
+    }
     setState({ mode, firstRunDone })
+    // Read once, on the first render.
   }, [])
 
   if (!state) return <>{loading}</>
