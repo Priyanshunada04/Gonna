@@ -42,12 +42,12 @@ const gymId = 'week-0'
 
 describe('writtenTimes', () => {
   test('reads each time with both meanings unless AM/PM is given', () => {
-    const times = writtenTimes('library from 9:00-1:00 then 4:00-6:45 BIO210 lab')
-    for (const time of ['09:00', '21:00', '01:00', '13:00', '04:00', '16:00', '06:45', '18:45'])
+    const times = writtenTimes('library from 8:00-11:00 then 3:00-5:45 BIO210 lab')
+    for (const time of ['08:00', '20:00', '11:00', '23:00', '03:00', '15:00', '05:45', '17:45'])
       assert.ok(times.has(time), time)
     for (const time of ['02:00', '10:00', '14:00', '22:00'])
       assert.ok(!times.has(time), `BIO210 is not a time (${time})`)
-    assert.deepEqual([...writtenTimes('1:00pm-4:00pm')], ['13:00', '16:00'])
+    assert.deepEqual([...writtenTimes('2:00pm-5:00pm')], ['14:00', '17:00'])
     assert.deepEqual([...writtenTimes('7am')], ['07:00'])
     assert.deepEqual([...writtenTimes('Midterm Thursday 2–4')].sort(), [
       '02:00',
@@ -91,7 +91,7 @@ describe('checkWeekReply: the sample week', () => {
     assert.ok(checkWeekReply(evening, request))
     // A time that isn't in the text at all is rejected.
     const made_up = clone(myWeekReply)
-    made_up.commitments[0] = { ...made_up.commitments[0], start: '06:30', end: '07:30' }
+    made_up.commitments[0] = { ...made_up.commitments[0], start: '05:15', end: '06:15' }
     assert.equal(checkWeekReply(made_up, request), null)
   })
 
@@ -309,7 +309,7 @@ describe('checkWeekRequest', () => {
     assert.equal(checkWeekRequest({ text: 'x'.repeat(2001), today, current }), null)
     assert.equal(checkWeekRequest({ text: 'gym', today: '2026-02-30', current }), null)
     assert.equal(
-      checkWeekRequest({ text: 'gym', today, current: [{ ...current[0], start: '6:30' }] }),
+      checkWeekRequest({ text: 'gym', today, current: [{ ...current[0], start: '7:15' }] }),
       null,
     )
     assert.equal(checkWeekRequest({ text: 'gym', today, current: [current[0], current[0]] }), null)
