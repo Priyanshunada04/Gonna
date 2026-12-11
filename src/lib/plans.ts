@@ -57,6 +57,11 @@ export type Plan = {
   // banner got "Not now" (a moved plan shows its banner again).
   checkInAskedAt?: string
   bannerDismissedFor?: string
+  // Real mode, "Add to calendar" (src/lib/calendar.ts): the time last added, the move count
+  // (the event's SEQUENCE) and the time whose "Add the new time" offer got "Not now".
+  calendarAddedFor?: string
+  calendarSequence?: number
+  calendarDismissedFor?: string
 }
 
 export type View =

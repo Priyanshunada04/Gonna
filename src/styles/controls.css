@@ -58,6 +58,15 @@
 .moment-copy .text-link {
   margin-left: calc(-1 * var(--space-3));
 }
+/* Real mode's "Add to calendar": its own line, under the saved note or the reel link. */
+.details-content > .calendar-link {
+  align-self: flex-start;
+  margin: calc(-1 * var(--space-3)) 0 0 calc(-1 * var(--space-3));
+}
+.moment-copy .calendar-link {
+  display: flex;
+  width: fit-content;
+}
 
 /* Says why a primary button is disabled, or what it needs. */
 .action-stack {

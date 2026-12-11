@@ -1,4 +1,5 @@
 import { monthStats } from '@/lib/outcomes'
+import { CalendarUpdateCard } from '@/components/ui/CalendarUpdateCard'
 import { DueBanner } from '@/components/ui/DueBanner'
 import { Header } from '@/components/ui/Header'
 import { PlanRow } from '@/components/ui/PlanRow'
@@ -15,6 +16,9 @@ export function HomeScreen({
   name,
   banner,
   onDismissBanner,
+  calendarUpdate,
+  onAddNewTime,
+  onDismissCalendarUpdate,
 }: {
   plans: Plan[]
   openPlan: (id: string) => void
@@ -25,6 +29,10 @@ export function HomeScreen({
   // Real mode: the plan due now, shown as a banner above everything else.
   banner?: Plan & { when: string }
   onDismissBanner?: () => void
+  // Real mode: a plan added to the calendar that has moved since (findCalendarUpdate).
+  calendarUpdate?: Plan & { when: string }
+  onAddNewTime?: () => void
+  onDismissCalendarUpdate?: () => void
 }) {
   const { now } = useClock()
   const planned = plans.filter((plan) => plan.outcome === 'planned')
@@ -51,6 +59,13 @@ export function HomeScreen({
             plan={banner}
             onOpen={() => openPlan(banner.id)}
             onDismiss={() => onDismissBanner?.()}
+          />
+        )}
+        {calendarUpdate && (
+          <CalendarUpdateCard
+            plan={calendarUpdate}
+            onAdd={() => onAddNewTime?.()}
+            onDismiss={() => onDismissCalendarUpdate?.()}
           />
         )}
         <section className="coming-up">

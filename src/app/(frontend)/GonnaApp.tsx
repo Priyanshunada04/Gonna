@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { suggestThisWeekend, suggestTimes } from '@/lib/free-time'
 import { findBannerPlan, findCatchUpCheckIn } from '@/lib/check-ins'
+import { findCalendarUpdate } from '@/lib/calendar'
 import { asksStillWant, findCheckInPlan, monthStats } from '@/lib/outcomes'
 import { CheckInScreen } from '@/components/screens/CheckInScreen'
 import { ConfirmScreen } from '@/components/screens/ConfirmScreen'
@@ -19,6 +20,7 @@ import { ScreenshotScreen } from '@/components/screens/ScreenshotScreen'
 import { StillWantScreen } from '@/components/screens/StillWantScreen'
 import { DemoClock } from '@/components/ui/DemoClock'
 import { ToastRegion } from '@/components/ui/ToastRegion'
+import { useCalendar } from '@/hooks/useCalendar'
 import { ClockProvider, useClock } from '@/hooks/useClock'
 import { useCommitments } from '@/hooks/useCommitments'
 import { useKeepFieldInView } from '@/hooks/useKeepFieldInView'
@@ -57,6 +59,7 @@ function App({
   const { plans, setPlans, updatePlan, recordOutcome, restoreOutcome } = usePlans()
   const { commitments, changeWeek, removeCommitment, weekClash, answerWeekClash, resetWeek } =
     useCommitments({ plans, updatePlan, say })
+  const { calendarOn, addToCalendar, dismissCalendarUpdate } = useCalendar({ updatePlan, say })
   const [selectedPlanId, setSelectedPlanId] = useState(seedPlans[0].id)
   const {
     reelUrl,
@@ -264,6 +267,7 @@ function App({
             onName={(name) => finishDetails({ title: name }, `Saved as “${name}”.`)}
             onSkip={() => finishDetails()}
             onWeek={openWeek}
+            onAddToCalendar={calendarOn ? () => addToCalendar(detailsPlan) : undefined}
           />
         )
       case 'add-screenshot':
@@ -323,10 +327,12 @@ function App({
             onOutcome={resolvePlan}
             onPush={pushPlan}
             onWeek={openWeek}
+            onAddToCalendar={calendarOn ? () => addToCalendar(selectedPlan) : undefined}
           />
         )
     }
     const banner = mode === 'real' ? findBannerPlan(plans, now) : undefined
+    const calendarUpdate = calendarOn ? findCalendarUpdate(plans, now) : undefined
     return (
       <HomeScreen
         plans={plans}
@@ -336,6 +342,9 @@ function App({
         name={mode === 'demo' ? 'Priyanshu' : undefined}
         banner={banner}
         onDismissBanner={() => banner && updatePlan(banner.id, { bannerDismissedFor: banner.when })}
+        calendarUpdate={calendarUpdate}
+        onAddNewTime={() => calendarUpdate && addToCalendar(calendarUpdate)}
+        onDismissCalendarUpdate={() => calendarUpdate && dismissCalendarUpdate(calendarUpdate)}
       />
     )
   }
