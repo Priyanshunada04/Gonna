@@ -359,7 +359,7 @@ const seededOnly = {
   },
 }
 
-// Real mode (Phase 2), at fixed local times: Mon, Dec 7, 2026, 9 AM unless a view moves on.
+// Real mode (Phases 2 and 3), at fixed local times: Mon, Dec 7, 2026, 9 AM unless a view moves on.
 const realSave = async (page) => {
   await page.addInitScript(() => localStorage.setItem('gonna.firstRunDone', '1'))
   await toDetails(page)
@@ -387,6 +387,33 @@ const realViews = {
   'did-you-make-it-next-day': async ({ page }) => {
     await realSave(page)
     await reopenAt(page, '2026-12-08T08:30')
+  },
+  // Phase 3: "Add to calendar" on the Saved step and the moment card, Home's offer of a moved
+  // plan's new time, and /plan/<id> for a plan this browser doesn't have.
+  'saved-add-to-calendar': async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('gonna.firstRunDone', '1'))
+    await toDetails(page)
+  },
+  'moment-add-to-calendar': async ({ page }) => {
+    await realSave(page)
+    await page.locator('.plan-row').first().click()
+  },
+  'calendar-moved': async ({ page }) => {
+    await realSave(page)
+    await page.locator('.plan-row').first().click()
+    await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Add to calendar', exact: true }).click(),
+    ])
+    await page.getByRole('button', { name: 'Next week' }).click()
+    // Reopened, so the "Moved…" toast isn't in the picture.
+    await page.goto(base)
+    await page.locator('.calendar-update').waitFor()
+  },
+  'plan-not-on-this-phone': async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('gonna.firstRunDone', '1'))
+    await page.goto(`${base}/plan/reel-not-here`)
+    await page.locator('.plan-missing-content').waitFor()
   },
 }
 
