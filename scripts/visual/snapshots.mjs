@@ -92,7 +92,11 @@ if (args[0] === '--compare') {
           const canvas = new OffscreenCanvas(image.width, image.height)
           const context = canvas.getContext('2d')
           context.drawImage(image, 0, 0)
-          return { width: image.width, height: image.height, data: context.getImageData(0, 0, image.width, image.height).data }
+          return {
+            width: image.width,
+            height: image.height,
+            data: context.getImageData(0, 0, image.width, image.height).data,
+          }
         }
         const [x, y] = [await pixels(first), await pixels(second)]
         if (x.width !== y.width || x.height !== y.height)
@@ -100,11 +104,22 @@ if (args[0] === '--compare') {
         let count = 0
         let box = null
         for (let i = 0; i < x.data.length; i += 4) {
-          if (x.data[i] === y.data[i] && x.data[i + 1] === y.data[i + 1] && x.data[i + 2] === y.data[i + 2] && x.data[i + 3] === y.data[i + 3]) continue
+          if (
+            x.data[i] === y.data[i] &&
+            x.data[i + 1] === y.data[i + 1] &&
+            x.data[i + 2] === y.data[i + 2] &&
+            x.data[i + 3] === y.data[i + 3]
+          )
+            continue
           count++
           const [px, py] = [(i / 4) % x.width, Math.floor(i / 4 / x.width)]
           box = box
-            ? [Math.min(box[0], px), Math.min(box[1], py), Math.max(box[2], px), Math.max(box[3], py)]
+            ? [
+                Math.min(box[0], px),
+                Math.min(box[1], py),
+                Math.max(box[2], px),
+                Math.max(box[3], py),
+              ]
             : [px, py, px, py]
         }
         return { count, box }
@@ -115,12 +130,18 @@ if (args[0] === '--compare') {
     if (!ok) failures++
     console.log(
       `${ok ? 'SAME' : 'FAIL'}  ${name}${
-        result.size ? `  (size ${result.size})` : result.count ? `  (${result.count} pixels differ in ${result.box.join(',')})` : ''
+        result.size
+          ? `  (size ${result.size})`
+          : result.count
+            ? `  (${result.count} pixels differ in ${result.box.join(',')})`
+            : ''
       }`,
     )
   }
   await browser.close()
-  console.log(`\n${failures ? `${failures} DIFFERENT` : 'All snapshots identical'} (${b.length} compared)`)
+  console.log(
+    `\n${failures ? `${failures} DIFFERENT` : 'All snapshots identical'} (${b.length} compared)`,
+  )
   process.exit(failures ? 1 : 0)
 }
 
@@ -138,24 +159,40 @@ await mkdir(outDir, { recursive: true })
 const browser = await launch()
 let count = 0
 
-// A fresh phone-sized page. `empty`: no plans and no week on first load (the seed is skipped).
-async function newPage({ empty = false, hours = '8 AM–5 PM', week = myWeekReply } = {}) {
-  const context = await browser.newContext({ viewport, deviceScaleFactor: 1, reducedMotion: 'reduce' })
+// A fresh phone-sized page in demo mode. `empty`: no plans and no week on first load (the
+// seed is skipped). `real`: real mode instead, at that local time (America/Los_Angeles).
+async function newPage({ empty = false, hours = '8 AM–5 PM', week = myWeekReply, real } = {}) {
+  const context = await browser.newContext({
+    viewport,
+    deviceScaleFactor: 1,
+    reducedMotion: 'reduce',
+    timezoneId: 'America/Los_Angeles',
+  })
   const page = await context.newPage()
+  if (real) await page.clock.setFixedTime(new Date(`${real}:00-08:00`))
+  else await page.addInitScript(() => localStorage.setItem('gonna.mode', 'demo'))
   if (empty)
     await page.addInitScript(() => {
       if (sessionStorage.getItem('snapshots.empty')) return
       sessionStorage.setItem('snapshots.empty', '1')
-      localStorage.setItem('gonna.plans', '[]')
-      localStorage.setItem('gonna.commitments', '[]')
+      localStorage.setItem('gonna.demo.plans', '[]')
+      localStorage.setItem('gonna.demo.commitments', '[]')
     })
   await page.route('https://images.unsplash.com/**', async (route) => {
     const id = Object.keys(fixtures).find((key) => route.request().url().includes(key))
     if (!id) return route.abort()
-    return route.fulfill({ status: 200, contentType: 'image/jpeg', body: await readFile(fixtures[id]) })
+    return route.fulfill({
+      status: 200,
+      contentType: 'image/jpeg',
+      body: await readFile(fixtures[id]),
+    })
   })
   await page.route('**/api/analyze-reel', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(analysis(hours)) }),
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(analysis(hours)),
+    }),
   )
   await page.route('**/api/parse-week', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(week) }),
@@ -169,10 +206,16 @@ async function snap(page, state, name) {
   await page.addStyleTag({ content: 'nextjs-portal { display: none !important; }' })
   await page.evaluate(async () => {
     await document.fonts.ready
+    // Loaded and fully decoded (the fixtures are progressive JPEGs, drawn in passes).
     await Promise.all(
-      [...document.images].map((image) =>
-        image.complete ? null : new Promise((done) => image.addEventListener('load', done, { once: true }) || image.addEventListener('error', done, { once: true })),
-      ),
+      [...document.images].map(async (image) => {
+        if (!image.complete)
+          await new Promise((done) => {
+            image.addEventListener('load', done, { once: true })
+            image.addEventListener('error', done, { once: true })
+          })
+        await image.decode().catch(() => {})
+      }),
     )
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
   })
@@ -303,7 +346,10 @@ const seededOnly = {
     }
     await page.locator('.plan-row', { hasText: 'Mount Sutro trail' }).click()
     // The "Moved …" toast from the last push would differ in timing; wait for it to go.
-    await page.locator('.toast').waitFor({ state: 'detached', timeout: 10_000 }).catch(() => {})
+    await page
+      .locator('.toast')
+      .waitFor({ state: 'detached', timeout: 10_000 })
+      .catch(() => {})
   },
   'my-week-clash': async ({ page }) => {
     await openWeek(page)
@@ -313,14 +359,54 @@ const seededOnly = {
   },
 }
 
+// Real mode (Phase 2), at fixed local times: Mon, Dec 7, 2026, 9 AM unless a view moves on.
+const realSave = async (page) => {
+  await page.addInitScript(() => localStorage.setItem('gonna.firstRunDone', '1'))
+  await toDetails(page)
+  await page.getByRole('button', { name: 'Skip for now' }).click()
+  return JSON.parse(await page.evaluate(() => localStorage.getItem('gonna.real.plans'))).at(-1).when
+}
+const reopenAt = async (page, local) => {
+  await page.clock.setFixedTime(new Date(`${local}:00-08:00`))
+  await page.goto(base)
+  await page.locator('.home-title, .checkin-copy').first().waitFor()
+}
+const minus20 = (when) => {
+  const date = new Date(new Date(`${when}:00-08:00`).getTime() - 20 * 60_000 - 8 * 3_600_000)
+  return date.toISOString().slice(0, 16)
+}
+const realViews = {
+  'first-run': async ({ page }) => page.goto(base),
+  home: async ({ page }) => {
+    await page.goto(base)
+    await page.getByRole('button', { name: 'Set up my week' }).click()
+    await page.getByRole('button', { name: 'Go back' }).click()
+  },
+  'due-banner': async ({ page }) => reopenAt(page, minus20(await realSave(page))),
+  // Saved for later today (Mon, Dec 7); the evening is missed and the app opens Tuesday.
+  'did-you-make-it-next-day': async ({ page }) => {
+    await realSave(page)
+    await reopenAt(page, '2026-12-08T08:30')
+  },
+}
+
 for (const [state, list] of [
   ['seeded', { ...views, ...seededOnly }],
   ['empty', views],
+  ['real', realViews],
 ]) {
   for (const [name, go] of Object.entries(list)) {
     const options =
-      name === 'reschedule' ? { hours: '7 AM–10 AM' } : name === 'my-week-clash' ? { week: midtermReply } : {}
-    const { context, page } = await newPage({ ...options, empty: state === 'empty' })
+      name === 'reschedule'
+        ? { hours: '7 AM–10 AM' }
+        : name === 'my-week-clash'
+          ? { week: midtermReply }
+          : {}
+    const { context, page } = await newPage({
+      ...options,
+      empty: state === 'empty',
+      real: state === 'real' ? '2026-12-07T09:00' : undefined,
+    })
     try {
       await go({ page })
       await snap(page, state, name)

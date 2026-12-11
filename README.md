@@ -56,12 +56,12 @@ Requires Node 24 and pnpm 9 to 11 (`npx pnpm@10` works without a global install)
 
 ## Tests
 
-- `npx pnpm@10 test`: 90 unit tests for the free-time engine, week parsing, outcomes and the API guard
-- `npx pnpm@10 test:e2e`: 215 end-to-end checks with Playwright (start the dev server first)
-- `npx pnpm@10 test:visual`: 35 screenshots of every view, compared pixel by pixel with `docs/visual/baseline/`
+- `npx pnpm@10 test`: 107 unit tests for the free-time engine, week parsing, outcomes, real-time check-ins, storage and the API guard
+- `npx pnpm@10 test:e2e`: 272 end-to-end checks with Playwright: 215 walking the demo and 57 for real time (start the dev server first)
+- `npx pnpm@10 test:visual`: 39 screenshots of every view, compared pixel by pixel with the latest approved set (`docs/visual/`)
 - `scripts/parse-week-live.mjs` calls the real API and costs money, so it isn't part of the test run
 
-<!-- Counts as of Nov 30, 2026. Update them after each phase. -->
+<!-- Counts as of Dec 1, 2026 (Phase 2). Update them after each phase. -->
 
 ## How AI helped build it, and where I overruled it
 
@@ -72,8 +72,8 @@ Requires Node 24 and pnpm 9 to 11 (`npx pnpm@10` works without a global install)
 
 ## Status and limits
 
-- The live app runs on a demo clock that starts on a Sunday at 7 AM, so the whole loop can be shown in a few minutes. Real-time mode is in progress.
-- Reminders appear inside the app. Phone calendar reminders are in progress.
+- Gonna runs on your phone's real time. "Try the demo" (or `?demo=1`) switches to a demo with a sample week and a demo clock that starts on a Sunday at 7 AM, so the whole loop can be shown in a few minutes.
+- Reminders appear inside the app when it's open: a banner on Home around a plan's time, and "Did you make it?" from 8 PM (or at the next open). Phone calendar reminders are in progress.
 - Instagram has no public API for saved posts, so Gonna works from the shared link plus an optional screenshot.
 - Plans live on one device until accounts and sync exist.
 - The AI's confidence score is its own estimate, not a calibrated probability.

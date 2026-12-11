@@ -4,12 +4,15 @@ import { PrimaryButton } from '@/components/ui/PrimaryButton'
 import { formatPlanTime } from '@/lib/plans'
 import { useClock } from '@/hooks/useClock'
 
+// Demo mode only: the demo clock pill (and its sheet), a "Demo" label and "Exit demo".
 export function DemoClock({
   setNow,
   onReset,
+  onExit,
 }: {
   setNow: (value: string) => void
   onReset: () => void
+  onExit: () => void
 }) {
   const { now } = useClock()
   const [open, setOpen] = useState(false)
@@ -37,6 +40,10 @@ export function DemoClock({
           aria-label={`Demo clock: ${formatPlanTime(now)}. Change`}
         >
           <Icon name="clock" size={16} /> {formatPlanTime(now)}
+        </button>
+        <button className="demo-exit" onClick={onExit} aria-label="Exit demo">
+          <span className="demo-tag">Demo</span>
+          Exit
         </button>
       </div>
       {open && (

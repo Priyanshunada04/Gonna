@@ -9,6 +9,7 @@ import {
 } from '@/lib/free-time'
 import {
   formatPlanTime,
+  newId,
   otherPlans,
   savedPlaceholderTitle,
   type Commitment,
@@ -78,7 +79,7 @@ export function useSaveFlow({
   const saveReel = ({ when, freeUntil }: WhenChoice) => {
     if (!reelUrl) return
     const plan: Plan = {
-      id: `reel-${Date.now()}`,
+      id: newId('reel'),
       title: savedPlaceholderTitle,
       type: '',
       area: '',

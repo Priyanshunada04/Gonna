@@ -100,6 +100,7 @@
   /* ---------- Type ---------- */
   --font-heading: 'Archivo', sans-serif;
   --font-body: 'Inter', sans-serif;
+  --font-system: system-ui, sans-serif; /* the Figma Make bypass link */
   --font-size-xs: 12px;
   --font-size-sm: 14px;
   --font-size-md: 16px;
@@ -107,6 +108,7 @@
   --font-size-xl: 24px;
   --font-size-2xl: 30px;
   --font-size-3xl: 36px;
+  --font-size-lock-clock: 78px; /* the demo lock screen's big clock */
 
   /* ---------- Spacing ---------- */
   --space-1: 4px;

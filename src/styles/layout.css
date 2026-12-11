@@ -30,9 +30,7 @@
   background: var(--color-figma-link-surface);
   color: var(--color-text-inverse);
   padding: var(--space-2) var(--space-3);
-  font:
-    600 14px/1.2 system-ui,
-    sans-serif;
+  font: 600 var(--font-size-sm) / 1.2 var(--font-system);
   text-decoration: none;
 }
 .figma-bypass-link:focus {

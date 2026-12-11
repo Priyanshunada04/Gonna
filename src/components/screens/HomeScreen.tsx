@@ -1,4 +1,5 @@
 import { monthStats } from '@/lib/outcomes'
+import { DueBanner } from '@/components/ui/DueBanner'
 import { Header } from '@/components/ui/Header'
 import { PlanRow } from '@/components/ui/PlanRow'
 import { PrimaryButton } from '@/components/ui/PrimaryButton'
@@ -11,11 +12,19 @@ export function HomeScreen({
   openPlan,
   navigate,
   onWeek,
+  name,
+  banner,
+  onDismissBanner,
 }: {
   plans: Plan[]
   openPlan: (id: string) => void
   navigate: (view: View) => void
   onWeek: () => void
+  // The greeting's name; real mode leaves it out ("Good morning.").
+  name?: string
+  // Real mode: the plan due now, shown as a banner above everything else.
+  banner?: Plan & { when: string }
+  onDismissBanner?: () => void
 }) {
   const { now } = useClock()
   const planned = plans.filter((plan) => plan.outcome === 'planned')
@@ -35,8 +44,15 @@ export function HomeScreen({
       <main className="content home-content has-bottom-action">
         <div className="home-title">
           <p>{formatDay(now)}</p>
-          <h1>{greeting}, Priyanshu.</h1>
+          <h1>{name ? `${greeting}, ${name}.` : `${greeting}.`}</h1>
         </div>
+        {banner && (
+          <DueBanner
+            plan={banner}
+            onOpen={() => openPlan(banner.id)}
+            onDismiss={() => onDismissBanner?.()}
+          />
+        )}
         <section className="coming-up">
           <div className="section-heading">
             <h2>Coming up</h2>

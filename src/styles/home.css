@@ -170,3 +170,41 @@
   right: var(--space-5);
   bottom: var(--clock-band);
 }
+
+/* Real mode: a plan due now, as a banner at the top of Home (the moment card, smaller). */
+.due-banner {
+  margin-top: var(--space-4);
+}
+.due-banner .today-card {
+  margin-top: 0;
+}
+.today-body.no-image {
+  grid-template-columns: 1fr;
+}
+.due-banner-dismiss {
+  display: block;
+  min-height: var(--tap-target);
+  margin: var(--space-1) auto 0;
+}
+
+/* Real mode, first open: what Gonna does, then set up a week or try the demo. */
+.first-run-content {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-4);
+}
+.first-run-mark {
+  font-size: var(--font-size-2xl);
+}
+.first-run-content h1 {
+  font-size: var(--font-size-3xl);
+  line-height: 1.05;
+}
+.first-run-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+

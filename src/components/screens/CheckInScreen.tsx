@@ -3,9 +3,12 @@ import { Icon } from '@/components/ui/Icon'
 import { PlanPicture } from '@/components/ui/PlanPicture'
 import { PrimaryButton } from '@/components/ui/PrimaryButton'
 import { StatusBar } from '@/components/ui/StatusBar'
-import { partOfDay, type Plan, planName } from '@/lib/plans'
+import { useClock } from '@/hooks/useClock'
+import { datePart } from '@/lib/free-time'
+import { parseLocal, partOfDay, type Plan, planName } from '@/lib/plans'
 
-// "Did you make it?": at 8 PM on a plan's day when no outcome was recorded (findCheckInPlan).
+// "Did you make it?": at 8 PM on a plan's day when no outcome was recorded (demo:
+// findCheckInPlan), or at the next open for a missed evening (real mode: findCatchUpCheckIn).
 export function CheckInScreen({
   plan,
   onAnswer,
@@ -18,6 +21,12 @@ export function CheckInScreen({
   onLater: () => void
   onWeek: () => void
 }) {
+  const { now } = useClock()
+  // "this morning" on the plan's day; "Tuesday morning" when catching up on a missed evening.
+  const day =
+    datePart(plan.when) === datePart(now)
+      ? 'this'
+      : new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(parseLocal(plan.when))
   return (
     <div className="screen">
       <StatusBar />
@@ -28,7 +37,7 @@ export function CheckInScreen({
           className="checkin-image"
           label={
             <>
-              <Icon name="check" size={16} /> Planned for this {partOfDay(plan.when)}
+              <Icon name="check" size={16} /> {`Planned for ${day} ${partOfDay(plan.when)}`}
             </>
           }
         />

@@ -91,3 +91,34 @@
   font-family: var(--font-heading);
   font-size: var(--font-size-xs);
 }
+
+/* Demo mode: one pill across from the demo clock, a small "Demo" label and "Exit" (read
+   as "Exit demo"). Both pills stay on one line, even with a long demo time. */
+.demo-clock,
+.demo-exit {
+  white-space: nowrap;
+}
+.demo-exit {
+  height: var(--tap-target);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-4) 0 var(--space-2);
+  border: 1px solid var(--color-demo-clock-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-demo-clock-surface);
+  color: var(--color-text-inverse);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  box-shadow: var(--shadow-floating);
+}
+.demo-tag {
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: var(--font-size-xs);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}

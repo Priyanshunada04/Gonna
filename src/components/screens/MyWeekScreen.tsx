@@ -15,7 +15,7 @@ import { StatusBar } from '@/components/ui/StatusBar'
 import { WeekClashCard, type WeekClashView } from '@/components/ui/WeekClashCard'
 import { WeekGrid } from '@/components/ui/WeekGrid'
 import { useSpeechInput } from '@/hooks/useSpeechInput'
-import { type Commitment, parseLocal } from '@/lib/plans'
+import { type Commitment, parseLocal, newId } from '@/lib/plans'
 import {
   describeCommitment,
   fromWeekItem,
@@ -96,7 +96,7 @@ export function MyWeekScreen({
 
   const addCommitment = () =>
     onAdd({
-      id: `commitment-${Date.now()}`,
+      id: newId('commitment'),
       title: 'Study block',
       days: [parseLocal(now).getDay()],
       start: '16:00',
@@ -119,7 +119,7 @@ export function MyWeekScreen({
       // The server has checked it; checking again keeps a malformed reply off the screen.
       const reply = checkWeekReply(await response.json(), request)
       if (!reply) throw new Error('Week parsing returned an invalid reply')
-      setDraft({ reply, base: request.current, idPrefix: `week-${Date.now()}` })
+      setDraft({ reply, base: request.current, idPrefix: newId('week') })
       setAnswerIndex(null)
     } catch {
       setFailed(true)
