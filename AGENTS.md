@@ -321,7 +321,8 @@ Use pnpm (`npx pnpm@10` if it isn't installed).
   seeded and empty states and eight real-mode views at fixed times
   (`scripts/visual/snapshots.mjs`: mocked APIs, seed photos from `scripts/visual/fixtures/`,
   the real Archivo and Inter files from `scripts/visual/fixtures/fonts/` instead of Google
-  (`local-fonts.mjs`; no internet), fixed Chrome text flags, reduced motion, waits for fonts
+  (`local-fonts.mjs`), fixed Chrome text flags, any request not to the app or a local fixture
+  logged as `OUTSIDE` and failing the run, reduced motion, waits for fonts
   and decoded images; the pixel compare is `compare.mjs`) and compares them pixel by pixel with
   the latest approved set, `docs/visual/phase-3/` (what changed and why:
   `docs/visual/phase-3/CHANGES.md`). A refactor must keep all 43 identical. When a change is

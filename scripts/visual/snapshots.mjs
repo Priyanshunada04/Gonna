@@ -81,6 +81,8 @@ await rm(outDir, { recursive: true, force: true })
 await mkdir(outDir, { recursive: true })
 const browser = await launch()
 let count = 0
+// Requests that were neither to the app nor answered from a local fixture (refused, logged).
+const outside = []
 
 // A fresh phone-sized page in demo mode. `empty`: no plans and no week on first load (the
 // seed is skipped). `real`: real mode instead, at that local time (America/Los_Angeles).
@@ -101,10 +103,19 @@ async function newPage({ empty = false, hours = '8 AM–5 PM', week = myWeekRepl
       localStorage.setItem('gonna.demo.plans', '[]')
       localStorage.setItem('gonna.demo.commitments', '[]')
     })
+  // Registered first, so it runs last: every request the routes below don't answer locally
+  // must be to the app itself. Anything else is refused and fails the run.
+  await page.route('**/*', (route) => {
+    const url = route.request().url()
+    if (new URL(url).origin === new URL(base).origin) return route.fallback()
+    outside.push(url)
+    console.log(`OUTSIDE  ${url}`)
+    return route.abort()
+  })
   await serveFontsLocally(page)
   await page.route('https://images.unsplash.com/**', async (route) => {
     const id = Object.keys(fixtures).find((key) => route.request().url().includes(key))
-    if (!id) return route.abort()
+    if (!id) return route.fallback()
     return route.fulfill({
       status: 200,
       contentType: 'image/jpeg',
@@ -370,4 +381,5 @@ for (const [state, list] of [
   }
 }
 await browser.close()
-console.log(`\n${count} snapshots in ${outDir}`)
+console.log(`\n${count} snapshots in ${outDir}, ${outside.length} outside requests`)
+if (outside.length) process.exitCode = 1
