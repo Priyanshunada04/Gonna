@@ -44,9 +44,10 @@ export async function POST(request: Request) {
   try {
     const message = await client.beta.messages.create({
       model,
-      // The largest measured reply was 1,014 output tokens (reasoning included) for the
-      // 330-character sample week (Nov 30, 2026). Weeks can be up to 2,000 characters, so
-      // this leaves room for a long one. Check the output_tokens log before lowering it.
+      // The largest measured reply was 1,089 output tokens (reasoning included) for the
+      // 330-character sample week (Dec 1, 2026, after the prompt change). Weeks can be up
+      // to 2,000 characters, so this leaves room for a long one. Check the output_tokens
+      // log before lowering it.
       max_tokens: 4096,
       // If a safety classifier declines, the API retries on a fallback model in the same call.
       betas: ['server-side-fallback-2026-07-01'],

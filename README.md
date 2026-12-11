@@ -60,6 +60,7 @@ Requires Node 24 and pnpm 9 to 11 (`npx pnpm@10` works without a global install)
 - `npx pnpm@10 test:e2e`: 272 end-to-end checks with Playwright: 215 walking the demo and 57 for real time (start the dev server first)
 - `npx pnpm@10 test:visual`: 39 screenshots of every view, compared pixel by pixel with the latest approved set (`docs/visual/`)
 - `scripts/parse-week-live.mjs` calls the real API and costs money, so it isn't part of the test run
+- Live-run results (date, checks passed, output tokens) go in the commit message of the change they test, and the largest output size goes in `AGENTS.md` under API protection
 
 <!-- Counts as of Dec 1, 2026 (Phase 2). Update them after each phase. -->
 

@@ -256,8 +256,8 @@ paid service:
 - **max_tokens** is about twice the largest measured `usage.output_tokens` (which includes
   reasoning). Each route logs `output_tokens` and `stop_reason` (sizes only, never content);
   check Vercel's logs before changing the prompt or the cap. parse-week: 4096 (largest
-  measured 1,014 for a 330-character week, Nov 30, 2026; raised for long weeks of up to
-  2,000 characters). analyze-reel: still 16000, not measured yet.
+  measured 1,089 for a 330-character week, Dec 1, 2026, after the prompt change; raised
+  for long weeks of up to 2,000 characters). analyze-reel: still 16000, not measured yet.
 
 ## Commands
 
