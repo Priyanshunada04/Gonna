@@ -1,13 +1,17 @@
 import { PrimaryButton } from '@/components/ui/PrimaryButton'
 import { StatusBar } from '@/components/ui/StatusBar'
+import { shortcutAvailable } from '@/lib/shortcut'
 
 // The first open in real mode: what Gonna does, then set up a week or try the demo.
 export function FirstRunScreen({
   onSetUpWeek,
   onTryDemo,
+  onInstallShortcut,
 }: {
   onSetUpWeek: () => void
   onTryDemo: () => void
+  // Shown only once the Shortcut's iCloud link is set (src/lib/shortcut.ts).
+  onInstallShortcut?: () => void
 }) {
   return (
     <div className="screen">
@@ -28,6 +32,11 @@ export function FirstRunScreen({
           <button className="outline-btn" onClick={onTryDemo}>
             Try the demo
           </button>
+          {onInstallShortcut && shortcutAvailable() && (
+            <button className="text-link" onClick={onInstallShortcut}>
+              Install the iOS Shortcut
+            </button>
+          )}
         </div>
       </main>
     </div>

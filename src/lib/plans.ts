@@ -80,6 +80,7 @@ export type View =
   // /plan/<id>: until the plans are read, then the moment card or plan-missing.
   | 'plan-link'
   | 'plan-missing'
+  | 'install-shortcut'
 
 // The seed week is a made-up student's week (src/lib/my-week.ts), shared with the tests.
 export const seedCommitments: Commitment[] = myWeekCommitments.map(({ type, ...item }, index) => ({

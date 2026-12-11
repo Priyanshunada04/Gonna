@@ -10,6 +10,7 @@ import { ConfirmScreen } from '@/components/screens/ConfirmScreen'
 import { DetailsScreen } from '@/components/screens/DetailsScreen'
 import { FirstRunScreen } from '@/components/screens/FirstRunScreen'
 import { HomeScreen } from '@/components/screens/HomeScreen'
+import { InstallShortcutScreen } from '@/components/screens/InstallShortcutScreen'
 import { LockScreen } from '@/components/screens/LockScreen'
 import { MomentScreen } from '@/components/screens/MomentScreen'
 import { MyWeekScreen } from '@/components/screens/MyWeekScreen'
@@ -25,6 +26,7 @@ import { useCalendar } from '@/hooks/useCalendar'
 import { ClockProvider, useClock } from '@/hooks/useClock'
 import { useCommitments } from '@/hooks/useCommitments'
 import { useDemoControls } from '@/hooks/useDemoControls'
+import { useEntryRoute } from '@/hooks/useEntryRoute'
 import { useKeepFieldInView } from '@/hooks/useKeepFieldInView'
 import { ModeProvider, useMode } from '@/hooks/useMode'
 import { usePlans } from '@/hooks/usePlans'
@@ -96,20 +98,8 @@ function App({
   })
   const frame = useRef<HTMLDivElement>(null)
 
-  // Once the shared link has been used (or left), drop ?u= so a refresh can't save it twice.
-  useEffect(() => {
-    if (view !== initialView && window.location.pathname !== '/') {
-      window.history.replaceState(null, '', '/')
-    }
-  }, [initialView, view])
-
+  useEntryRoute({ initialView, view, setView, plans, loaded, planId })
   useKeepFieldInView(frame)
-
-  // /plan/<id>: once the plans are read, that plan's moment card, or plan-missing.
-  useEffect(() => {
-    if (view !== 'plan-link' || !loaded) return
-    setView(plans.some(({ id }) => id === planId) ? 'moment' : 'plan-missing')
-  }, [view, loaded, plans, planId])
 
   // Real mode, on every tick and every open, from Home: "Did you make it?" for a plan whose
   // evening has come (or was missed in the last 7 days), oldest first, once per plan.
@@ -127,6 +117,8 @@ function App({
     if (view !== 'week') setWeekFrom(view)
     setView('week')
   }
+
+  const goHome = () => setView(firstRunDone ? 'home' : 'first-run')
 
   const openPlan = (id: string) => {
     setSelectedPlanId(id)
@@ -178,6 +170,7 @@ function App({
               setView('week')
             }}
             onTryDemo={enterDemo}
+            onInstallShortcut={() => setView('install-shortcut')}
           />
         )
       case 'plan-link':
@@ -185,10 +178,12 @@ function App({
       case 'plan-missing':
         return (
           <PlanMissingScreen
-            onHome={() => setView(firstRunDone ? 'home' : 'first-run')}
+            onHome={goHome}
             onWeek={openWeek}
           />
         )
+      case 'install-shortcut':
+        return <InstallShortcutScreen onBack={goHome} onWeek={openWeek} />
       case 'week':
         return (
           <MyWeekScreen
@@ -340,6 +335,7 @@ function App({
         calendarUpdate={calendarUpdate}
         onAddNewTime={() => calendarUpdate && addToCalendar(calendarUpdate)}
         onDismissCalendarUpdate={() => calendarUpdate && dismissCalendarUpdate(calendarUpdate)}
+        onInstallShortcut={() => setView('install-shortcut')}
       />
     )
   }

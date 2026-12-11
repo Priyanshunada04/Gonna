@@ -12,8 +12,8 @@ export function PlanMissingScreen({ onHome, onWeek }: { onHome: () => void; onWe
       <main className="content plan-missing-content">
         <h1>This plan isn’t on this phone.</h1>
         <p className="intro">
-          Gonna keeps your plans only on the phone and browser you saved them on, so its link
-          opens the plan only there.
+          Gonna keeps your plans only on the phone and browser you saved them on, so its link opens
+          the plan only there.
         </p>
         <PrimaryButton onClick={onHome}>Go to Home</PrimaryButton>
       </main>

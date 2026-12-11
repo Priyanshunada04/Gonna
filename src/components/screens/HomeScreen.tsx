@@ -7,6 +7,7 @@ import { PrimaryButton } from '@/components/ui/PrimaryButton'
 import { StatusBar } from '@/components/ui/StatusBar'
 import { formatDay, formatPlanTime, parseLocal, type Plan, planMeta, type View } from '@/lib/plans'
 import { useClock } from '@/hooks/useClock'
+import { shortcutAvailable } from '@/lib/shortcut'
 
 export function HomeScreen({
   plans,
@@ -19,6 +20,7 @@ export function HomeScreen({
   calendarUpdate,
   onAddNewTime,
   onDismissCalendarUpdate,
+  onInstallShortcut,
 }: {
   plans: Plan[]
   openPlan: (id: string) => void
@@ -33,6 +35,8 @@ export function HomeScreen({
   calendarUpdate?: Plan & { when: string }
   onAddNewTime?: () => void
   onDismissCalendarUpdate?: () => void
+  // Shown only once the Shortcut's iCloud link is set (src/lib/shortcut.ts).
+  onInstallShortcut?: () => void
 }) {
   const { now } = useClock()
   const planned = plans.filter((plan) => plan.outcome === 'planned')
@@ -109,6 +113,11 @@ export function HomeScreen({
         <div className="stat-line">
           <b>This month:</b> {stats.resolved} resolved <span>·</span> {stats.went} went
         </div>
+        {onInstallShortcut && shortcutAvailable() && (
+          <button className="text-link" onClick={onInstallShortcut}>
+            Save from Instagram with the iOS Shortcut
+          </button>
+        )}
       </main>
       <div className="bottom-action">
         <PrimaryButton onClick={() => navigate('save')} icon="plus">
