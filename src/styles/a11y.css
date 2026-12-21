@@ -96,3 +96,13 @@ h3[tabindex='-1']:focus {
 .week-grid.drawn .event[data-clipped='true'] {
   color: transparent;
 }
+
+/* Read by screen readers, not shown (week grid block names). */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

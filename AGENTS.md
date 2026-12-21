@@ -200,8 +200,7 @@ past midnight, so it's timezone- and DST-proof. Times always show AM/PM ("free u
 
 - "When do you want to go?" shows the 3 best windows (one per day, soonest, starting at
   least 60 minutes from now) plus "This weekend" and "Someday". The window's end is saved as
-  the plan's `freeUntil`.
-- Someday means no time: `when: null`, no check-in or notification, under Someday on Home.
+  the plan's `freeUntil`. Someday: `when: null`, no check-in or notification.
 - After details are added, if the chosen time clashes with the opening hours or the type's
   usual times (bakery/café mornings, restaurant lunch or dinner, museum/outdoors daytime,
   event evenings), a screen offers "[Name] closes at [time]. Move to [best window]?" with
@@ -233,9 +232,10 @@ In the demo, the clock starts on Sun, Nov 15, 7 AM (a bakery's top pick is "Toda
   comes back empty with a time question. One-off and skipped dates must be within 14 days.
   The browser runs the same check on the reply. Errors stay generic: `Invalid week.` (400)
   or `The week could not be read.` (502/503).
-- The result shows on the week grid (drawn from the data, Monday first, 6 AM–10 PM) with the
-  question card; changed rows are highlighted. "Looks right" applies it; a time or
-  this-week-or-every-week question needs an answer first, an unlabeled block can stay "Busy".
+- The result shows on the week grid (`WeekGrid`: Monday first, 6 AM–10 PM, the list's colors,
+  a list per day with every block named for screen readers) and the question card; changed
+  rows are highlighted. "Looks right" applies it (time and repeat questions need an answer;
+  an unlabeled block can stay "Busy").
   Remove (with Undo) and "Add a study block today" still work.
 - After any week change, `findNewClashes` lists upcoming plans that now run into a commitment
   they didn't before. My week asks about each: "[Plan] clashes with [commitment]. Move to

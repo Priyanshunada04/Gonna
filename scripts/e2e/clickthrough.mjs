@@ -21,10 +21,11 @@ import { browser, failureCount, outDir } from './demo/lib.mjs'
 import { run as outcomes } from './demo/outcomes.mjs'
 import { run as saveMore } from './demo/save-more.mjs'
 import { run as save } from './demo/save.mjs'
+import { run as weekFixes } from './demo/week-fixes.mjs'
 import { run as weekMore } from './demo/week-more.mjs'
 import { run as week } from './demo/week.mjs'
 
-for (const section of [save, saveMore, week, weekMore, outcomes]) await section()
+for (const section of [save, saveMore, week, weekMore, weekFixes, outcomes]) await section()
 
 await browser.close()
 const failures = failureCount()

@@ -165,6 +165,16 @@
 .week-draft > * {
   flex-shrink: 0;
 }
+/* My week's top bar stays solid, so scrolled content never shows through it. */
+.screen:has(> .my-week-content, > .week-draft) > .app-header {
+  position: relative;
+  z-index: 2;
+  background: var(--color-surface);
+}
+/* Room below "Start over": Safari leaves out a scrolling column's bottom padding. */
+.week-draft .choice-stack {
+  padding-bottom: var(--space-6);
+}
 .week-draft h1 {
   font-size: var(--font-size-2xl);
 }
@@ -195,6 +205,11 @@
 }
 .week-grid.drawn .event {
   font-size: var(--font-size-xs);
+}
+/* The same colors as the list's marks (Gym is orange there too). */
+.week-grid.drawn .event.gym {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
 }
 .event.study {
   background: var(--color-category-study);
