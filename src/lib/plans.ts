@@ -8,9 +8,9 @@ import {
   nextWeekTime,
   parseOpenHours,
 } from '@/lib/free-time'
-import { placeholderTitle } from '@/lib/ics'
+import { hasName, linkNoun, planLabel } from '@/lib/plan-name'
 import { myWeekCommitments } from '@/lib/my-week'
-import { describeReelLink, parseReelLink } from '@/lib/reel-link'
+import { describeReelLink, isReelLink, parseReelLink } from '@/lib/reel-link'
 import { museumImage, trailImage } from '@/lib/seed-images'
 import { type CheckInLead } from '@/lib/settings'
 
@@ -54,11 +54,14 @@ export type Plan = {
   // banner got "Not now" (a moved plan shows its banner again).
   checkInAskedAt?: string
   bannerDismissedFor?: string
-  // Real mode, "Add to calendar" (src/lib/calendar.ts): the time last added, the move count
-  // (the event's SEQUENCE) and the time whose "Add the new time" offer got "Not now".
+  // Real mode, "Add to calendar" (src/lib/calendar.ts): the time and SEQUENCE last added,
+  // the change count (moves and new names: the event's SEQUENCE) and the time and SEQUENCE
+  // whose update offer got "Not now".
   calendarAddedFor?: string
+  calendarAddedSequence?: number
   calendarSequence?: number
   calendarDismissedFor?: string
+  calendarDismissedSequence?: number
 }
 
 export type View =
@@ -139,11 +142,17 @@ export const formatPlanTime = formatPlanDateTime
 // What the "When?" screen saves: a time from the free-time engine, or none (Someday).
 export type WhenChoice = { when: string | null; freeUntil?: string }
 
-export const savedPlaceholderTitle = placeholderTitle
+export { hasName, linkNoun, planLabel }
 
-export const planMeta = (plan: Plan) =>
-  [plan.type, plan.area].filter(Boolean).join(' · ') ||
-  `Reel from ${describeReelLink(plan.reelUrl).host}`
+// The line under a plan's name: what was read; else where it's from ("Reel from
+// instagram.com"); and for a plan known only by its link, the link itself.
+export function planMeta(plan: Plan) {
+  const read = [plan.type, plan.area].filter(Boolean).join(' · ')
+  if (hasName(plan.title) && read) return read
+  const { host, label } = describeReelLink(plan.reelUrl)
+  if (!hasName(plan.title) && !read) return label
+  return `${isReelLink(plan.reelUrl) ? 'Reel' : 'Link'} from ${host}`
+}
 
 export const reelHref = (plan: Plan) => parseReelLink(plan.reelUrl) ?? undefined
 
@@ -202,9 +211,9 @@ export const partOfDay = (when: string) => {
   return minutes < 12 * 60 ? 'morning' : minutes < 17 * 60 ? 'afternoon' : 'evening'
 }
 
-// "the plan from that reel" until it has a real name.
+// "the plan from that reel" (or link) until it has a real name.
 export const planName = (plan: Plan) =>
-  plan.title === savedPlaceholderTitle ? 'the plan from that reel' : plan.title
+  hasName(plan.title) ? plan.title.trim() : `the plan from that ${linkNoun(plan)}`
 
 // "Next week": the first free window that fits the plan, at least 7 days after its time or
 // now, whichever is later (so a plan that already passed doesn't land in the past again).

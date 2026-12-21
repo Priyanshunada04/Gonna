@@ -214,7 +214,7 @@ const views = {
   details: async ({ page }) => toDetails(page),
   'details-name': async ({ page }) => {
     await toDetails(page)
-    await page.getByRole('button', { name: /Name it in a few words/ }).click()
+    await page.fill('#plan-label', 'Taco spot in the Mission')
   },
   'add-screenshot': async ({ page }) => {
     await toDetails(page)
@@ -267,7 +267,7 @@ const seededOnly = {
   'moment-no-picture': async ({ page }) => {
     await toDetails(page)
     await page.getByRole('button', { name: 'Skip for now' }).click()
-    await page.locator('.plan-row', { hasText: 'Saved reel' }).click()
+    await page.locator('.plan-row', { hasText: 'Instagram reel' }).click()
   },
   'did-you-make-it': async ({ page }) => {
     await page.goto(base)

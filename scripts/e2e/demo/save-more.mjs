@@ -54,7 +54,7 @@ export async function run() {
     await setClock(page, '2026-11-15T07:40')
     check(
       'notification title (no details)',
-      (await text(page, '.notification h2')) === 'Saved reel this morning?',
+      (await text(page, '.notification h2')) === 'Instagram reel this morning?',
       await text(page, '.notification h2'),
     )
     check(
@@ -70,9 +70,13 @@ export async function run() {
     )
     check('moment shows FREE UNTIL 1 PM', (await text(page, '.moment-meta')).includes('1 PM'))
     await page.getByRole('button', { name: 'Close' }).click()
-    const row = page.locator('.plan-row', { hasText: 'Saved reel' })
+    const row = page.locator('.plan-row', { hasText: 'Instagram reel' })
     check('home row with link icon', (await row.locator('.plan-placeholder').count()) === 1)
-    check('home row meta', (await row.locator('small').innerText()) === 'Reel from instagram.com')
+    check(
+      'home row meta: the link itself',
+      (await row.locator('small').innerText()) === 'instagram.com/reel/C8xAbc123',
+      await row.locator('small').innerText(),
+    )
     check('no page errors', errors.length === 0, errors.join(' | '))
     await context.close()
   }
@@ -99,10 +103,11 @@ export async function run() {
     check('back on Home', await onHome(page))
     check(
       'listed under Someday, not Coming up',
-      (await page.locator('.coming-up.someday .plan-row', { hasText: 'Saved reel' }).count()) ===
-        1 &&
+      (await page
+        .locator('.coming-up.someday .plan-row', { hasText: 'Instagram reel' })
+        .count()) === 1 &&
         (await page
-          .locator('.coming-up:not(.someday) .plan-row', { hasText: 'Saved reel' })
+          .locator('.coming-up:not(.someday) .plan-row', { hasText: 'Instagram reel' })
           .count()) === 0,
     )
     await snap(page, 'home-someday')
@@ -125,7 +130,6 @@ export async function run() {
     check('back opens link screen, prefilled', (await page.inputValue('#reel-link')) === reel)
     await page.getByRole('button', { name: 'Continue' }).click()
     await page.getByRole('button', { name: 'Save the plan' }).click()
-    await page.getByRole('button', { name: /Name it in a few words/ }).click()
     const nameField = await page.locator('.name-form input').evaluate((input) => ({
       autocomplete: input.getAttribute('autocomplete'),
       autocorrect: input.getAttribute('autocorrect'),

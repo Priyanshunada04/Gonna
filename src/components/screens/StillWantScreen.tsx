@@ -1,7 +1,7 @@
 import { Header } from '@/components/ui/Header'
 import { PlanPicture } from '@/components/ui/PlanPicture'
 import { StatusBar } from '@/components/ui/StatusBar'
-import { parseLocal, type Plan, savedPlaceholderTitle } from '@/lib/plans'
+import { hasName, linkNoun, parseLocal, type Plan } from '@/lib/plans'
 
 // "Still want this?": on the moment card once a plan has been pushed 3 times (asksStillWant).
 // Keep and Let it go carry equal weight.
@@ -24,7 +24,7 @@ export function StillWantScreen({
   const since = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric' }).format(
     parseLocal(plan.savedAt),
   )
-  const name = plan.title === savedPlaceholderTitle ? 'This reel' : plan.title
+  const name = hasName(plan.title) ? plan.title.trim() : `This ${linkNoun(plan)}`
   return (
     <div className="screen">
       <StatusBar />

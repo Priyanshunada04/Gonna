@@ -19,6 +19,7 @@ export function ConfirmScreen({
   analysisFailed,
   typing = false,
   screenshotPreview,
+  noun = 'reel',
   onWeek,
 }: {
   onWeek: () => void
@@ -29,6 +30,8 @@ export function ConfirmScreen({
   // AI reading off (Settings): typed from scratch; nothing was read.
   typing?: boolean
   screenshotPreview: string
+  // What was saved: a reel, or another link (which Gonna can't read).
+  noun?: 'reel' | 'link'
 }) {
   const [values, setValues] = useState<EditableExtraction>(
     Object.fromEntries(
@@ -76,30 +79,32 @@ export function ConfirmScreen({
             </span>
           )}
           <div className="reel-overlay">
-            <span>{values.name || 'YOUR SAVED REEL'}</span>
+            <span>{values.name || `YOUR SAVED ${noun.toUpperCase()}`}</span>
             <b>
               {values.area ||
                 (typing ? 'Add what you know below' : 'Add the missing details below')}
             </b>
           </div>
-          <span className="reel-badge">REEL</span>
+          <span className="reel-badge">{noun.toUpperCase()}</span>
         </div>
         <section className="facts">
           {extractionKeys.map((key) => {
             const found = Boolean(extraction[key].value)
             const missing = typing ? 'Optional.' : 'Not found. Add it or skip.'
             const lowConfidence = found && extraction[key].confidence < 0.65
+            // No name read (or nothing read): ask "What is it?", with nothing filled in.
+            const label = key === 'name' && !found ? 'What is it?' : labels[key]
             return (
               <label
                 className={`fact-row ${found || typing ? '' : 'missing'} ${lowConfidence ? 'low-confidence' : ''}`}
                 key={key}
               >
-                <span>{labels[key]}</span>
+                <span>{label}</span>
                 <input
                   value={values[key]}
                   onChange={(event) => setValues({ ...values, [key]: event.target.value })}
-                  placeholder={`Add ${labels[key].toLowerCase()}`}
-                  aria-label={labels[key]}
+                  placeholder={label === labels[key] ? `Add ${label.toLowerCase()}` : 'A few words'}
+                  aria-label={label}
                 />
                 {found ? (
                   <small>

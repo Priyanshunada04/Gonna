@@ -6,7 +6,15 @@ import { Header } from '@/components/ui/Header'
 import { PlanRow } from '@/components/ui/PlanRow'
 import { PrimaryButton } from '@/components/ui/PrimaryButton'
 import { StatusBar } from '@/components/ui/StatusBar'
-import { formatDay, formatPlanTime, parseLocal, type Plan, planMeta, type View } from '@/lib/plans'
+import {
+  formatDay,
+  formatPlanTime,
+  parseLocal,
+  type Plan,
+  planLabel,
+  planMeta,
+  type View,
+} from '@/lib/plans'
 import { useClock } from '@/hooks/useClock'
 import { shortcutAvailable } from '@/lib/shortcut'
 
@@ -90,7 +98,7 @@ export function HomeScreen({
             <PlanRow
               key={plan.id}
               image={plan.image}
-              title={plan.title}
+              title={planLabel(plan)}
               meta={planMeta(plan)}
               time={formatPlanTime(plan.when)}
               onClick={() => openPlan(plan.id)}
@@ -110,7 +118,7 @@ export function HomeScreen({
               <PlanRow
                 key={plan.id}
                 image={plan.image}
-                title={plan.title}
+                title={planLabel(plan)}
                 meta={planMeta(plan)}
                 onClick={() => openPlan(plan.id)}
               />

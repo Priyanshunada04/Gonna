@@ -50,7 +50,7 @@ export async function run() {
     check('Yes recorded', (await lastPlan(page)).outcome === 'went')
     check(
       'no longer coming up',
-      (await page.locator('.plan-row', { hasText: 'Saved reel' }).count()) === 0,
+      (await page.locator('.plan-row', { hasText: 'Instagram reel' }).count()) === 0,
     )
     check(
       '1 resolved · 1 went',

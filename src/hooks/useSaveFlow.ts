@@ -11,7 +11,7 @@ import {
   formatPlanTime,
   newId,
   otherPlans,
-  savedPlaceholderTitle,
+  planLabel,
   type Commitment,
   type Plan,
   type View,
@@ -93,7 +93,7 @@ export function useSaveFlow({
     if (!reelUrl) return
     const plan: Plan = {
       id: newId('reel'),
-      title: savedPlaceholderTitle,
+      title: '',
       type: '',
       area: '',
       detail: '',
@@ -160,7 +160,7 @@ export function useSaveFlow({
     })
     setReschedule(null)
     setView('home')
-    say(`Moved ${plan?.title ?? 'it'} to ${formatPlanTime(reschedule.suggestion.when)}.`)
+    say(`Moved ${plan ? planLabel(plan) : 'it'} to ${formatPlanTime(reschedule.suggestion.when)}.`)
   }
 
   const resetSaveFlow = () => {

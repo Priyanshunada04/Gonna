@@ -7,6 +7,7 @@ import { findNewClashes, parseOpenHours, suggestTimes } from '@/lib/free-time'
 import {
   formatPlanTime,
   otherPlans,
+  planLabel,
   seedCommitments,
   type Commitment,
   type Plan,
@@ -80,7 +81,7 @@ export function useCommitments({
     const { plan, suggestion } = weekClash
     if (move && suggestion) {
       updatePlan(plan.id, { when: suggestion.when, freeUntil: suggestion.freeUntil })
-      say(`Moved ${plan.title} to ${formatPlanTime(suggestion.when)}.`)
+      say(`Moved ${planLabel(plan)} to ${formatPlanTime(suggestion.when)}.`)
     }
     setWeekClashes((queue) => queue.filter(({ planId }) => planId !== plan.id))
   }

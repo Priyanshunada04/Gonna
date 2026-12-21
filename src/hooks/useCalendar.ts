@@ -34,13 +34,20 @@ export function useCalendar({
     link.click()
     link.remove()
     setTimeout(() => URL.revokeObjectURL(url), 60_000)
-    updatePlan(plan.id, { calendarAddedFor: plan.when })
+    updatePlan(plan.id, {
+      calendarAddedFor: plan.when,
+      calendarAddedSequence: plan.calendarSequence ?? 0,
+    })
     say('Calendar file ready.')
   }
 
-  // "Not now" on Home's offer to add a moved plan's new time.
+  // "Not now" on Home's offer to update a moved or renamed plan's event.
   const dismissCalendarUpdate = (plan: Plan) =>
-    plan.when && updatePlan(plan.id, { calendarDismissedFor: plan.when })
+    plan.when &&
+    updatePlan(plan.id, {
+      calendarDismissedFor: plan.when,
+      calendarDismissedSequence: plan.calendarSequence ?? 0,
+    })
 
   return { calendarOn: mode === 'real', addToCalendar, dismissCalendarUpdate }
 }

@@ -35,3 +35,32 @@ export function describeReelLink(href: string): { host: string; label: string } 
     return { host: 'the reel', label: href }
   }
 }
+
+// What a saved link is: an Instagram reel (or post, IGTV or share link), a TikTok video, or
+// any other link, which Gonna can't read and calls a link, not a reel.
+export type LinkKind = 'instagram' | 'tiktok' | 'link'
+export function linkKind(href: string): LinkKind {
+  let url: URL
+  try {
+    url = new URL(href)
+  } catch {
+    return 'link'
+  }
+  const host = url.hostname.toLowerCase().replace(/^(www|m)\./, '')
+  const path = url.pathname
+  if (host === 'instagram.com' && /^\/(reels?|p|tv|share)\/[^/]/.test(path)) return 'instagram'
+  if ((host === 'vm.tiktok.com' || host === 'vt.tiktok.com') && /^\/[^/]/.test(path))
+    return 'tiktok'
+  if (host === 'tiktok.com' && (/^\/@[^/]+\/video\/[^/]/.test(path) || /^\/t\/[^/]/.test(path)))
+    return 'tiktok'
+  return 'link'
+}
+export const isReelLink = (href: string) => linkKind(href) !== 'link'
+
+// A plan's link when it has no name: "Instagram reel", "TikTok reel" or "Link from x.com".
+export function linkLabel(href: string) {
+  const kind = linkKind(href)
+  if (kind === 'instagram') return 'Instagram reel'
+  if (kind === 'tiktok') return 'TikTok reel'
+  return `Link from ${describeReelLink(href).host}`
+}

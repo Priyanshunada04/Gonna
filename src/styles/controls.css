@@ -80,10 +80,6 @@
   text-align: center;
 }
 
-.name-form .text-link {
-  margin-top: calc(-1 * var(--space-1));
-}
-
 .week-list {
   display: flex;
   flex-direction: column;

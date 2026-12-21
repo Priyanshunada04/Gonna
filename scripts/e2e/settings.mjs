@@ -199,7 +199,7 @@ const reopenAt = async (page, local) => {
       (await page.locator('.fact-row input').first().inputValue()) === '' &&
       (await count(page, '.fact-row.missing')) === 0,
   )
-  await page.getByRole('textbox', { name: 'Name' }).fill('Taco spot')
+  await page.getByRole('textbox', { name: 'What is it?' }).fill('Taco spot')
   await page.getByRole('textbox', { name: 'Area' }).fill('Mission')
   await button(page, 'Save details').click()
   const plan = (await stored(page, 'gonna.real.plans')).at(-1)

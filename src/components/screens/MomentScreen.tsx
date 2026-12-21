@@ -8,15 +8,18 @@ import {
   formatDay,
   formatPlanTime,
   parseLocal,
+  hasName,
+  linkNoun,
   type Plan,
   planFreeUntil,
+  planLabel,
   planMeta,
   type PlanOutcome,
   reelHref,
   type View,
 } from '@/lib/plans'
 import { useClock } from '@/hooks/useClock'
-import { calendarOutOfDate } from '@/lib/calendar'
+import { calendarChange } from '@/lib/calendar'
 
 export function MomentScreen({
   plan,
@@ -41,6 +44,7 @@ export function MomentScreen({
     !!plan.when &&
     Math.abs(parseLocal(plan.when).getTime() - parseLocal(now).getTime()) < 3 * 60 * 60 * 1000
   const freeUntil = plan.detail ? null : planFreeUntil(plan, commitments)
+  const change = calendarChange(plan)
   return (
     <div className="screen moment-screen">
       <StatusBar dark />
@@ -58,7 +62,7 @@ export function MomentScreen({
         </div>
         {plan.image ? (
           <div className="moment-image">
-            <Image src={plan.image} alt={plan.title} fill sizes="350px" unoptimized />
+            <Image src={plan.image} alt={planLabel(plan)} fill sizes="350px" unoptimized />
             <span>Saved {formatDay(plan.savedAt)}</span>
           </div>
         ) : (
@@ -69,14 +73,17 @@ export function MomentScreen({
             rel="noopener noreferrer"
           >
             <Icon name="link" size={30} />
-            <b>Watch the reel again</b>
+            <b>{linkNoun(plan) === 'reel' ? 'Watch the reel again' : 'Open the link again'}</b>
             <span>Saved {formatDay(plan.savedAt)}</span>
           </a>
         )}
         <div className="moment-copy">
           <span className="moment-kicker">{isNow ? 'A GOOD TIME TO GO' : 'YOUR SAVED PLAN'}</span>
-          <h1>{plan.title}</h1>
-          <p>{[plan.area, plan.type].filter(Boolean).join(' · ') || planMeta(plan)}</p>
+          <h1>{planLabel(plan)}</h1>
+          <p>
+            {(hasName(plan.title) && [plan.area, plan.type].filter(Boolean).join(' · ')) ||
+              planMeta(plan)}
+          </p>
           <div className="moment-meta">
             <span>
               <small>WHEN</small>
@@ -102,16 +109,21 @@ export function MomentScreen({
             target="_blank"
             rel="noopener noreferrer"
           >
-            Open original reel <Icon name="arrow" size={16} />
+            Open original {linkNoun(plan)} <Icon name="arrow" size={16} />
           </a>
           {onAddToCalendar && plan.when && plan.outcome === 'planned' && (
             <>
               <CalendarButton onClick={onAddToCalendar} dark>
-                {calendarOutOfDate(plan) ? 'Add the new time to my calendar' : 'Add to calendar'}
+                {change === 'moved'
+                  ? 'Add the new time to my calendar'
+                  : change === 'renamed'
+                    ? 'Update the calendar event'
+                    : 'Add to calendar'}
               </CalendarButton>
-              {calendarOutOfDate(plan) && (
+              {change && (
                 <p className="calendar-note">
-                  If your calendar still shows the old time, delete that one.
+                  If your calendar still shows the old {change === 'moved' ? 'time' : 'name'},
+                  delete that one.
                 </p>
               )}
             </>

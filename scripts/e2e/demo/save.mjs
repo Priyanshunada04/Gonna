@@ -103,11 +103,12 @@ export async function run() {
         'Saved for Tue, Nov 17, 10:30 AM. I’ll check in at 10 AM.',
       await text(page, '.saved-note'),
     )
-    check('details step offered', (await text(page, 'h1')) === 'Want Gonna to fill in the details?')
+    check('the Saved step asks "What is it?"', (await text(page, 'h1')) === 'What is it?')
+    check('with nothing filled in', (await page.inputValue('#plan-label')) === '')
     const savedNow = await lastPlan(page)
     check(
       'plan saved into the free window',
-      savedNow?.title === 'Saved reel' &&
+      savedNow?.title === '' &&
         savedNow?.when === '2026-11-17T10:30' &&
         savedNow?.freeUntil === '12:30',
       JSON.stringify({ when: savedNow?.when, freeUntil: savedNow?.freeUntil }),

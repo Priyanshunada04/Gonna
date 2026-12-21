@@ -22,7 +22,7 @@ import { SettingsScreen } from '@/components/screens/SettingsScreen'
 import { StillWantScreen } from '@/components/screens/StillWantScreen'
 import { type AppState } from '@/hooks/useAppState'
 import { useSettings } from '@/hooks/useSettings'
-import { formatPlanTime } from '@/lib/plans'
+import { formatPlanTime, linkNoun, planLabel } from '@/lib/plans'
 
 // The current screen. Anything a view can't show (no plan to fill in, say) falls back to Home.
 export function AppViews({ app }: { app: AppState }) {
@@ -232,6 +232,7 @@ export function AppViews({ app }: { app: AppState }) {
           analysisFailed={analysisFailed}
           typing={typingDetails}
           screenshotPreview={screenshotPreview}
+          noun={linkNoun(detailsPlan)}
           onWeek={openWeek}
         />
       )
@@ -255,7 +256,7 @@ export function AppViews({ app }: { app: AppState }) {
             cleared={monthStats(plans, now).cleared}
             onKeep={() => {
               updatePlan(selectedPlan.id, { keptAtPush: selectedPlan.pushCount })
-              say(`Kept ${selectedPlan.title}.`)
+              say(`Kept ${planLabel(selectedPlan)}.`)
             }}
             onLetGo={() => resolvePlan('released')}
             onLater={() => setView('home')}

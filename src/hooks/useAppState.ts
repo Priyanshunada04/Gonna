@@ -13,7 +13,14 @@ import { usePlans } from '@/hooks/usePlans'
 import { useSaveFlow } from '@/hooks/useSaveFlow'
 import { useSettings } from '@/hooks/useSettings'
 import { useToast } from '@/hooks/useToast'
-import { formatPlanTime, nextWeekWhen, type PlanOutcome, seedPlans, type View } from '@/lib/plans'
+import {
+  formatPlanTime,
+  nextWeekWhen,
+  planLabel,
+  type PlanOutcome,
+  seedPlans,
+  type View,
+} from '@/lib/plans'
 
 export type AppProps = {
   initialView?: View
@@ -128,7 +135,8 @@ export function useAppState({ initialView = 'home', sharedReelUrl, planId }: App
   // Going / Not anymore on the moment card, and Let it go on "Still want this?". Letting go
   // can be undone for a few seconds: the plan comes back as it was.
   const resolvePlan = (outcome: PlanOutcome) => {
-    const { id, title, outcome: before, resolvedAt } = selectedPlan
+    const { id, outcome: before, resolvedAt } = selectedPlan
+    const title = planLabel(selectedPlan)
     recordOutcome(id, outcome)
     setView('home')
     if (outcome === 'released')
@@ -156,7 +164,7 @@ export function useAppState({ initialView = 'home', sharedReelUrl, planId }: App
       pushCount: selectedPlan.pushCount + 1,
     })
     setView('home')
-    say(`Moved ${selectedPlan.title} to ${formatPlanTime(when)}.`)
+    say(`Moved ${planLabel(selectedPlan)} to ${formatPlanTime(when)}.`)
   }
 
   return {

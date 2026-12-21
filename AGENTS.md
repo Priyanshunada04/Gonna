@@ -30,23 +30,20 @@ Working rules:
 
 ## Layout
 
-- `src/app/(frontend)/GonnaApp.tsx` – the client entry: `ClockProvider` around `App`, which
-  holds the current view and the screen flow and renders one screen at a time.
+- `src/app/(frontend)/GonnaApp.tsx` – the client entry and frame; `useAppState` holds the
+  view and every handler, `AppViews.tsx` renders one screen at a time.
 - `src/components/screens/` – one file per screen (Home, Save, QuickSave, Details,
   Screenshot, Confirm, Reschedule, Lock, Moment, CheckIn, StillWant, MyWeek, FirstRun,
-  PlanMissing, InstallShortcut, Settings).
-- `src/components/ui/` – shared pieces: Icon, StatusBar, Header, WeekButton, PrimaryButton,
-  ToastRegion, PlanRow, PlanConfirmation, WhenPicker, ReelLinkCard, PlanPicture, WeekGrid,
-  WeekClashCard, DemoClock, DueBanner, CalendarButton, CalendarUpdateCard, ConfirmSheet.
-- `src/hooks/` – `useMode` (real or demo; see below), `useClock` (the one "now"),
-  `useStoredState` (localStorage),
-  `usePlans`, `useCommitments` (My week and its clash queue), `useSaveFlow` (link → time →
-  details → reschedule), `useToast`, `useSpeechInput`, `useKeepFieldInView`, `useCalendar`
-  ("Add to calendar"), `useDemoControls` (the demo clock's set and reset), `useEntryRoute`
-  (what `/save?u=` and `/plan/<id>` open).
+  PlanMissing, InstallShortcut, Settings, Privacy).
+- `src/components/ui/` – shared pieces (Icon, Header, PrimaryButton, PlanRow, WeekGrid,
+  DueBanner, CalendarButton, CalendarUpdateCard, ConfirmSheet, OnboardingBar, HomeScreenTip…).
+- `src/hooks/` – `useMode` (real or demo), `useClock` (the one "now"), `useSettings`,
+  `useStoredState`, `usePlans`, `useCommitments` (My week and its clash queue), `useSaveFlow`
+  (link → time → details → reschedule), `useCalendar`, `useDemoControls`, `useEntryRoute`
+  (`/save?u=`, `/plan/<id>`), `useHomeScreenTip`, `useToast`, `useSpeechInput`.
 - `src/lib/plans.ts` – the Plan and Commitment types, seed plans and week, formatting
-  helpers, `findDuePlan`, `nextWeekWhen`. `src/lib/reel-extraction.ts`,
-  `src/lib/screenshot.ts` (browser-side resize and thumbnail), `src/lib/week.ts`.
+  helpers, `findDuePlan`, `nextWeekWhen`; `plan-name.ts` (`planLabel`), `reel-extraction.ts`,
+  `screenshot.ts` (browser-side resize and thumbnail), `week.ts`.
 - `src/app/(frontend)/styles.css` – the CSS entry: `src/styles/fonts.css` (Archivo and Inter
   from `public/fonts/`, OFL), `@import 'tailwindcss'`,
   then `src/styles/tokens.css` and the parts in `src/styles/` in cascade order (base, voice,
@@ -63,8 +60,8 @@ Working rules:
   "When do you want to go?" for that link (falls back to the "Save a reel" link screen).
 - `src/app/(frontend)/plan/[id]/page.tsx` – `/plan/<id>`, the link inside a calendar event
   (see Calendar reminders below).
-- `src/lib/reel-link.ts` – `parseReelLink` (http(s)-only link check shared by `/save?u=` and
-  the in-app link field) and `describeReelLink`.
+- `src/lib/reel-link.ts` – `parseReelLink` (http(s)-only, shared by `/save?u=` and the link
+  field), `describeReelLink`, `linkKind`.
 - `src/lib/ics.ts` (the .ics file), `src/lib/calendar.ts` (moves and the "new time" offer),
   `src/lib/shortcut.ts` (the iOS Shortcut's iCloud link). Pure; unit-tested.
 - `src/lib/free-time.ts` – the free-time engine (see Free time below).
@@ -149,23 +146,19 @@ Real mode only; the demo has no calendar (its dates are past and its data stays 
 
 - **Add to calendar** (`useCalendar`, `CalendarButton`, a 44px text link): on the Saved step
   and on the moment card of a planned plan with a time. One tap downloads one .ics
-  (`buildIcs`): named by `calendarTitle` (the plan's name once it has one, else the type and
-  area the AI read, else "Gonna plan"; never "Saved reel"), start and end in UTC from the
-  device's time zone (90 minutes, trips 4 hours),
-  the area as the location if known, the reel link and `<this address>/plan/<id>` in the
-  notes, and an alarm at the check-in time from Settings (none when check-ins are off). Nothing reaches the calendar without the tap. The
-  tap records `calendarAddedFor` (the plan's time).
-- **Moves:** every change of a plan's time goes through `updatePlan`, which raises
-  `calendarSequence` (`applyPlanChanges`). The event's UID (`<id>@gonna`) never changes and
-  its SEQUENCE is that count, so a calendar that understands updates can replace the event.
-  A downloaded file still can't change an event, so once a plan that was added has moved,
-  Home shows "[Plan] moved to [time]" with "Add the new time" and "Not now"
-  (`findCalendarUpdate`, `calendarDismissedFor`), and the moment card offers "Add the new
-  time to my calendar". Both say "If your calendar still shows the old time, delete that
-  one." macOS Calendar and iPhone Calendar (tested on production, Safari: the Calendar sheet
-  opens, the event saves, and after "Next week" + "Add the new time" it updates the same
-  event) replace it in place: same UID, higher SEQUENCE. No `/api/ics` is needed; the line
-  stays for other calendar apps.
+  (`buildIcs`): named by `calendarTitle` (= `planLabel`, see Save flow), start and end in UTC
+  from the device's time zone (90 minutes, trips 4 hours), the area as the location if
+  known, the reel link and `<this address>/plan/<id>` in the notes, and an alarm at the
+  check-in time from Settings (none when off). Nothing reaches the calendar without the tap.
+  The tap records `calendarAddedFor` and `calendarAddedSequence`.
+- **Moves and renames:** every change of a plan's time or name (title, type, area) goes
+  through `updatePlan`, which raises `calendarSequence` (`applyPlanChanges`); the UID
+  (`<id>@gonna`) never changes. Once an added plan changes (`calendarChange`), Home shows
+  "[Plan] moved to [time]" / "[Plan] has a new name" with "Add the new time" / "Update the
+  calendar event" and "Not now" (`findCalendarUpdate`), and the moment card offers the same.
+  Both say "If your calendar still shows the old time (name), delete that one." macOS and
+  iPhone Calendar (tested on production in Safari: after "Next week" + "Add the new time" it
+  updated the same event) replace it in place, so no `/api/ics`; the line is for other apps.
 - **`/plan/<id>`** opens real mode (leaving the demo), skips the first run, waits until the
   plans are read, then shows the plan's moment card, or "This plan isn't on this phone."
   (`PlanMissingScreen`) with "Go to Home". Plans stay on the device and browser they were
@@ -178,8 +171,18 @@ Real mode only; the demo has no calendar (its dates are past and its data stays 
 ## Save flow
 
 Link first, details second. Both ways in (`/save?u=` and Home → "Save a reel", which asks
-only for the link) share one flow: pick a time → the plan is saved right away as
-"Saved reel" → an optional step offers a screenshot (analyze → confirm) or a short name.
+only for the link) share one flow: pick a time → the plan is saved right away, unnamed →
+the Saved step asks "What is it?" (one field, nothing filled in, skippable), or offers a
+screenshot (analyze → confirm; Confirm asks "What is it?" on the name row when the read
+found no name) or, with AI reading off or a link that isn't a reel, "Type the details".
+"What is it?" fits principle 2: the one question at save time is still "When?"; the plan
+already exists, and the name is asked only when nothing gave one and can be skipped.
+- **Names** (`plan-name.ts`): an unnamed plan (`title` '' or the old "Saved reel") is shown
+  as `planLabel`: type · area if read, else "Instagram reel" / "TikTok reel" / "Link from
+  <host>" (`linkKind` in `reel-link.ts`: Instagram /reel/, /reels/, /p/, /tv/, /share/;
+  TikTok /@user/video/, vm./vt.tiktok.com, /t/). Any other link is called a link
+  ("This isn't a reel, so Gonna can't read it. Name it yourself."), with no screenshot step.
+
 The step right after saving confirms "Saved for [day, time]. I'll check in at [30 min
 before]."; finishing it returns to Home. In the demo, the lock-screen notification appears
 only when the demo clock is set inside a plan's 30-minute check-in window; its copy uses only
@@ -354,7 +357,7 @@ Use pnpm (`npx pnpm@10` if it isn't installed).
 - `node scripts/parse-week-live.mjs` – by hand, with `pnpm dev` running and the key set: sends
   the sample week to `/api/parse-week` (a real, billed Claude call) and checks the reply
   against `my-week.ts`. Not part of `pnpm test`.
-- `pnpm test:e2e` – with `pnpm dev` running, six suites in the installed Google Chrome via
+- `pnpm test:e2e` – with `pnpm dev` running, seven suites in the installed Google Chrome via
   `playwright-core`: `scripts/e2e/clickthrough.mjs` walks the demo (demo mode, both ways into
   saving a reel, My week, outcomes; its sections are in `scripts/e2e/demo/`, helpers in
   `demo/lib.mjs` and `demo/week-lib.mjs`); `scripts/e2e/real-time.mjs` checks real mode with
@@ -363,7 +366,7 @@ Use pnpm (`npx pnpm@10` if it isn't installed).
   downloaded .ics), moves, `/plan/<id>`, `/save?u=` links and the hidden Shortcut screen;
   `scripts/e2e/settings.mjs` checks Settings (timing, evening, AI off, delete, the demo's);
   `scripts/e2e/privacy.mjs` checks the note, the Home Screen tip and that no request leaves
-  the app; `scripts/e2e/onboarding.mjs` checks the first run's steps. Both APIs are mocked;
+  the app; `scripts/e2e/onboarding.mjs` the first run's steps; `names.mjs` names and link kinds. Both APIs are mocked;
   `scripts/e2e/offline.mjs` is a backstop for any outside request, so a flaky network can't
   stall a page load. Screenshots go to `test-results/e2e/` (git-ignored). Env:
   `E2E_BASE_URL`, `CHROME_PATH`, `E2E_SCREENSHOTS`.
