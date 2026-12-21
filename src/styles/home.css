@@ -228,7 +228,47 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  margin-top: var(--space-4);
+  margin-top: var(--space-2);
+}
+/* Step 1's "Where the AI comes in". */
+.first-run-ai {
+  padding: var(--space-4);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface-subtle);
+}
+.first-run-ai h2 {
+  font-size: var(--font-size-md);
+  margin-bottom: var(--space-2);
+}
+.first-run-ai ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-left: var(--space-5);
+  list-style: disc;
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+}
+
+/* "Step n of 3" and Skip, over each first-run step (step 1 above, My week, Save a reel). */
+.onboarding-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: calc(-1 * var(--space-3));
+}
+.onboarding-bar p {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.onboarding-bar .text-link {
+  margin-right: calc(-1 * var(--space-3));
+}
+.first-run-content .onboarding-bar {
+  margin-bottom: auto;
 }
 
 /* /plan/<id> when this browser doesn't have the plan. */
@@ -242,4 +282,3 @@
   font-size: var(--font-size-3xl);
   line-height: 1.05;
 }
-

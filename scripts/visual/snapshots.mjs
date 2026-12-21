@@ -314,8 +314,7 @@ const realViews = {
   'first-run': async ({ page }) => page.goto(base),
   home: async ({ page }) => {
     await page.goto(base)
-    await page.getByRole('button', { name: 'Set up my week' }).click()
-    await page.getByRole('button', { name: 'Go back' }).click()
+    await page.getByRole('button', { name: 'Skip setup' }).click()
   },
   'due-banner': async ({ page }) => reopenAt(page, minus20(await realSave(page))),
   // Saved for later today (Mon, Dec 7); the evening is missed and the app opens Tuesday.

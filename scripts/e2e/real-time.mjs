@@ -94,6 +94,8 @@ async function reopenAt(page, local) {
   )
   check('the week starts empty', (await count(page, '.commitment-row')) === 0)
   await page.getByRole('button', { name: 'Go back' }).click()
+  check('back to step 1', (await count(page, '.first-run-content')) === 1)
+  await page.getByRole('button', { name: 'Skip setup' }).click()
   check('greeting without a name', (await text(page, '.home-title h1')) === 'Good morning.')
   check(
     'no seed plans',

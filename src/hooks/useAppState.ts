@@ -90,6 +90,13 @@ export function useAppState({ initialView = 'home', sharedReelUrl, planId }: App
     setView('privacy')
   }
   const { showTip, dismissTip } = useHomeScreenTip(plans.length)
+  // The first run after its step 1 (the 'first-run' view): 2 is My week, 3 is one save.
+  const [onboarding, setOnboarding] = useState<2 | 3 | null>(null)
+  const onboard = (step: 2 | 3 | null) => {
+    setOnboarding(step)
+    if (step === 2) setWeekFrom('first-run')
+    setView(step === 2 ? 'week' : step === 3 ? 'save' : 'home')
+  }
 
   useEntryRoute({ initialView, view, setView, plans, loaded, planId })
   useKeepFieldInView(frame)
@@ -153,6 +160,9 @@ export function useAppState({ initialView = 'home', sharedReelUrl, planId }: App
   }
 
   return {
+    onboarding,
+    setOnboarding,
+    onboard,
     privacyFrom,
     privacySection,
     openPrivacy,

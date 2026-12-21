@@ -96,8 +96,10 @@ share state. Storage keys and the migration live in `src/lib/storage.ts`.
 
 - **Real:** `useClock()` is the device's local time ("YYYY-MM-DDTHH:MM"), re-read every 30 s
   and on `visibilitychange`/`focus`. It starts empty (`gonna.real.plans`,
-  `gonna.real.commitments`). The first plain open shows the first-run screen ("Set up my
-  week" / "Try the demo"; `gonna.firstRunDone`); a shared `/save?u=` link skips it. Home's
+  `gonna.real.commitments`). The first plain open starts the first run, three steps under a
+  minute, each with "Step n of 3" and a skip (`OnboardingBar`): 1, what Gonna and its AI do
+  ("Set up my week", "Try the demo", "Skip setup"); 2, My week; 3, one save (Save a reel).
+  Leaving step 1 sets `gonna.firstRunDone`; a shared `/save?u=` link skips it. Home's
   greeting has no name. No demo clock and no lock screen.
   - Banner (`findBannerPlan`, `src/lib/check-ins.ts`): from the check-in time (Settings; 30
     minutes before unless changed, none when off) until 30 minutes after a plan starts, while unanswered, Home shows its moment card at the top.
@@ -352,7 +354,7 @@ Use pnpm (`npx pnpm@10` if it isn't installed).
 - `node scripts/parse-week-live.mjs` – by hand, with `pnpm dev` running and the key set: sends
   the sample week to `/api/parse-week` (a real, billed Claude call) and checks the reply
   against `my-week.ts`. Not part of `pnpm test`.
-- `pnpm test:e2e` – with `pnpm dev` running, five suites in the installed Google Chrome via
+- `pnpm test:e2e` – with `pnpm dev` running, six suites in the installed Google Chrome via
   `playwright-core`: `scripts/e2e/clickthrough.mjs` walks the demo (demo mode, both ways into
   saving a reel, My week, outcomes; its sections are in `scripts/e2e/demo/`, helpers in
   `demo/lib.mjs` and `demo/week-lib.mjs`); `scripts/e2e/real-time.mjs` checks real mode with
@@ -361,8 +363,9 @@ Use pnpm (`npx pnpm@10` if it isn't installed).
   downloaded .ics), moves, `/plan/<id>`, `/save?u=` links and the hidden Shortcut screen;
   `scripts/e2e/settings.mjs` checks Settings (timing, evening, AI off, delete, the demo's);
   `scripts/e2e/privacy.mjs` checks the note, the Home Screen tip and that no request leaves
-  the app. `/api/analyze-reel` and `/api/parse-week` are mocked; `scripts/e2e/offline.mjs`
-  is a backstop for any outside request, so a flaky network can't stall a page load. Screenshots go to `test-results/e2e/` (git-ignored). Env:
+  the app; `scripts/e2e/onboarding.mjs` checks the first run's steps. Both APIs are mocked;
+  `scripts/e2e/offline.mjs` is a backstop for any outside request, so a flaky network can't
+  stall a page load. Screenshots go to `test-results/e2e/` (git-ignored). Env:
   `E2E_BASE_URL`, `CHROME_PATH`, `E2E_SCREENSHOTS`.
 - `pnpm test:visual` – with `pnpm dev` running, captures every view at 390×844: the demo's
   seeded and empty states and eight real-mode views at fixed times

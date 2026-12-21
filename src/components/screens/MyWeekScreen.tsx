@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
 import { datePart } from '@/lib/free-time'
 import {
   applyWeekReply,
@@ -37,6 +37,7 @@ export function MyWeekScreen({
   onMoveClash,
   onKeepClash,
   onBack,
+  onboarding,
 }: {
   commitments: Commitment[]
   // "Looks right" on what parse-week heard.
@@ -47,6 +48,8 @@ export function MyWeekScreen({
   onMoveClash: () => void
   onKeepClash: () => void
   onBack: () => void
+  // Step 2 of the first run: its OnboardingBar, over the week.
+  onboarding?: ReactNode
 }) {
   const { now } = useClock()
   const today = datePart(now)
@@ -233,6 +236,7 @@ export function MyWeekScreen({
       <StatusBar />
       <Header title="My week" onBack={onBack} />
       <main className="content my-week-content">
+        {onboarding}
         {clash && <WeekClashCard clash={clash} onMove={onMoveClash} onKeep={onKeepClash} />}
         <div className="week-intro">
           <span className="step-label">YOUR USUAL RHYTHM</span>

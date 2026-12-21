@@ -11,6 +11,7 @@ import { InstallShortcutScreen } from '@/components/screens/InstallShortcutScree
 import { LockScreen } from '@/components/screens/LockScreen'
 import { MomentScreen } from '@/components/screens/MomentScreen'
 import { MyWeekScreen } from '@/components/screens/MyWeekScreen'
+import { OnboardingBar } from '@/components/ui/OnboardingBar'
 import { PlanMissingScreen } from '@/components/screens/PlanMissingScreen'
 import { QuickSaveScreen } from '@/components/screens/QuickSaveScreen'
 import { RescheduleScreen } from '@/components/screens/RescheduleScreen'
@@ -33,7 +34,6 @@ export function AppViews({ app }: { app: AppState }) {
     view,
     setView,
     weekFrom,
-    setWeekFrom,
     now,
     say,
     plans,
@@ -77,6 +77,9 @@ export function AppViews({ app }: { app: AppState }) {
     openPrivacy,
     showTip,
     dismissTip,
+    onboarding,
+    setOnboarding,
+    onboard,
   } = app
   switch (view) {
     case 'first-run':
@@ -84,8 +87,11 @@ export function AppViews({ app }: { app: AppState }) {
         <FirstRunScreen
           onSetUpWeek={() => {
             finishFirstRun()
-            setWeekFrom('home')
-            setView('week')
+            onboard(2)
+          }}
+          onSkip={() => {
+            finishFirstRun()
+            onboard(null)
           }}
           onTryDemo={enterDemo}
           onInstallShortcut={() => setView('install-shortcut')}
@@ -133,6 +139,15 @@ export function AppViews({ app }: { app: AppState }) {
           onMoveClash={() => answerWeekClash(true)}
           onKeepClash={() => answerWeekClash(false)}
           onBack={() => setView(weekFrom === 'week' ? 'home' : weekFrom)}
+          onboarding={
+            onboarding === 2 && (
+              <OnboardingBar
+                step={2}
+                action={commitments.length ? 'Next' : 'Skip'}
+                onAction={() => onboard(3)}
+              />
+            )
+          }
         />
       )
     case 'save':
@@ -140,14 +155,17 @@ export function AppViews({ app }: { app: AppState }) {
         <SaveScreen
           initialLink={reelUrl}
           onContinue={(link) => {
+            setOnboarding(null)
             setReelUrl(link)
             setView('quick-save')
           }}
           onBack={() => {
             setReelUrl('')
-            setView('home')
+            if (onboarding === 3) onboard(2)
+            else setView('home')
           }}
           onWeek={openWeek}
+          onboarding={onboarding === 3 && <OnboardingBar step={3} onAction={() => onboard(null)} />}
         />
       )
     case 'quick-save':
