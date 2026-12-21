@@ -1,7 +1,8 @@
 // Plan outcomes: when to ask "Did you make it?" and "Still want this?", and this month's
-// numbers on Home. Pure and dependency-free (unit-tested in outcomes.test.ts).
+// numbers on Home. Pure (unit-tested in outcomes.test.ts).
 
 import { datePart, minutesOf } from './free-time.ts'
+import { defaultSettings } from './settings.ts'
 
 export type OutcomePlan = {
   when: string | null
@@ -13,15 +14,18 @@ export type OutcomePlan = {
   resolvedAt?: string
 }
 
-// "Did you make it?" comes at 8 PM on the plan's day.
-export const checkInMinutes = 20 * 60
 // "Still want this?" comes once a plan has been pushed this many times.
 export const stillWantPushes = 3
 
 // The plan to ask "Did you make it?" about: planned for today, with no outcome yet, and
-// it's 8 PM or later (and past the plan's own time, for a later plan). Soonest first.
-export function findCheckInPlan<P extends OutcomePlan>(plans: P[], now: string) {
-  if (minutesOf(now.slice(11, 16)) < checkInMinutes) return undefined
+// it's the evening check-in time or later (Settings; 8 PM unless changed), and past the
+// plan's own time, for a later plan. Soonest first.
+export function findCheckInPlan<P extends OutcomePlan>(
+  plans: P[],
+  now: string,
+  eveningHour = defaultSettings.eveningHour,
+) {
+  if (minutesOf(now.slice(11, 16)) < eveningHour * 60) return undefined
   return plans
     .filter(
       (plan): plan is P & { when: string } =>

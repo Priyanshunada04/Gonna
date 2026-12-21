@@ -5,11 +5,14 @@ export function Header({
   title,
   onBack,
   onWeek,
+  onSettings,
 }: {
   title?: string
   onBack?: () => void
   // Left out on My week itself.
   onWeek?: () => void
+  // Home only: the way into Settings.
+  onSettings?: () => void
 }) {
   return (
     <header className="app-header">
@@ -23,7 +26,18 @@ export function Header({
         </div>
       )}
       {title ? <span className="header-title">{title}</span> : <span />}
-      {onWeek ? <WeekButton onClick={onWeek} /> : <span />}
+      {onSettings ? (
+        <div className="header-actions">
+          <button type="button" className="icon-btn" onClick={onSettings} aria-label="Settings">
+            <Icon name="settings" />
+          </button>
+          {onWeek && <WeekButton onClick={onWeek} />}
+        </div>
+      ) : onWeek ? (
+        <WeekButton onClick={onWeek} />
+      ) : (
+        <span />
+      )}
     </header>
   )
 }

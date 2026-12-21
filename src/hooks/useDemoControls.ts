@@ -1,8 +1,10 @@
 import { useClock } from '@/hooks/useClock'
+import { useSettings } from '@/hooks/useSettings'
 import { findCheckInPlan } from '@/lib/outcomes'
 import { findDuePlan, type Plan, seedNow, seedPlans, type View } from '@/lib/plans'
 
-// Demo mode only: the demo clock's two controls. Real mode never calls these.
+// Demo mode only: the demo clock, and "Reset demo data" on Settings. Real mode never calls
+// these.
 export function useDemoControls({
   plans,
   setPlans,
@@ -23,13 +25,15 @@ export function useDemoControls({
   closeToast: () => void
 }) {
   const { setNow } = useClock()
+  const { settings } = useSettings()
 
   // Moving the demo clock into a plan's check-in window is what brings up the notification;
-  // to 8 PM or later on a plan's day, "Did you make it?".
+  // to the evening check-in time or later on a plan's day, "Did you make it?" (both from
+  // Settings).
   const setDemoNow = (value: string) => {
     setNow(value)
-    const due = findDuePlan(plans, value)
-    const checkIn = due ? undefined : findCheckInPlan(plans, value)
+    const due = findDuePlan(plans, value, settings.checkInLead)
+    const checkIn = due ? undefined : findCheckInPlan(plans, value, settings.eveningHour)
     if (due) {
       setSelectedPlanId(due.id)
       setView('lock')

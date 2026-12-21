@@ -7,6 +7,7 @@
 // that doesn't keeps both, so the app also says to delete the old one if it's still there.
 
 import { planMinutes } from './free-time.ts'
+import { defaultSettings } from './settings.ts'
 
 export type CalendarPlan = {
   id: string
@@ -17,9 +18,6 @@ export type CalendarPlan = {
   when: string
   calendarSequence?: number
 }
-
-// Minutes before the start that the calendar's alarm fires (the same as the check-in).
-export const alarmMinutes = 30
 
 // "YYYY-MM-DDTHH:MM" on this device's clock → "YYYYMMDDTHHMMSSZ" in UTC.
 export function utcStamp(local: string) {
@@ -91,7 +89,13 @@ export function calendarTitle({
 
 // The .ics text for one plan. `origin` is the address the plan was saved on (its link only
 // works there, since plans stay on the device); `now` is the DTSTAMP, as a Date.
-export function buildIcs(plan: CalendarPlan, origin: string, now: Date) {
+// The alarm fires `alarm` minutes before, the same as the check-in; null leaves it out.
+export function buildIcs(
+  plan: CalendarPlan,
+  origin: string,
+  now: Date,
+  alarm: number | null = defaultSettings.checkInLead,
+) {
   const start = utcStamp(plan.when)
   const title = escapeText(calendarTitle(plan))
   const notes = [`Reel: ${plan.reelUrl}`, `Plan in Gonna: ${planLink(origin, plan.id)}`]
@@ -111,11 +115,15 @@ export function buildIcs(plan: CalendarPlan, origin: string, now: Date) {
     ...(plan.area.trim() ? [`LOCATION:${escapeText(plan.area.trim())}`] : []),
     `DESCRIPTION:${escapeText(notes.join('\n'))}`,
     `URL:${planLink(origin, plan.id)}`,
-    'BEGIN:VALARM',
-    'ACTION:DISPLAY',
-    `DESCRIPTION:${title}`,
-    `TRIGGER:-PT${alarmMinutes}M`,
-    'END:VALARM',
+    ...(alarm === null
+      ? []
+      : [
+          'BEGIN:VALARM',
+          'ACTION:DISPLAY',
+          `DESCRIPTION:${title}`,
+          `TRIGGER:-PT${alarm}M`,
+          'END:VALARM',
+        ]),
     'END:VEVENT',
     'END:VCALENDAR',
   ]

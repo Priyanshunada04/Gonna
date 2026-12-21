@@ -58,6 +58,8 @@ export function useSaveFlow({
   } | null>(null)
   const [extraction, setExtraction] = useState<ReelExtraction>(emptyExtraction)
   const [analysisFailed, setAnalysisFailed] = useState(false)
+  // AI reading is off (Settings): the details are typed, nothing was read.
+  const [typingDetails, setTypingDetails] = useState(false)
   const [screenshotPreview, setScreenshotPreview] = useState('')
   // Small JPEG of the analyzed screenshot, kept with the plan. '' when none could be made.
   const [screenshotThumbnail, setScreenshotThumbnail] = useState('')
@@ -71,8 +73,19 @@ export function useSaveFlow({
   ) => {
     setExtraction(result)
     setAnalysisFailed(failed)
+    setTypingDetails(false)
     setScreenshotPreview(preview)
     setScreenshotThumbnail(thumbnail)
+  }
+
+  // AI reading off: the same details form, empty, with no screenshot sent.
+  const typeDetails = () => {
+    setExtraction(emptyExtraction())
+    setAnalysisFailed(false)
+    setTypingDetails(true)
+    setScreenshotPreview('')
+    setScreenshotThumbnail('')
+    setView('confirm')
   }
 
   // Decision first: the plan exists as soon as a time is picked. Details are optional.
@@ -164,8 +177,10 @@ export function useSaveFlow({
     setReschedule,
     extraction,
     analysisFailed,
+    typingDetails,
     screenshotPreview,
     onAnalyzed,
+    typeDetails,
     saveReel,
     finishDetails,
     saveDetails,

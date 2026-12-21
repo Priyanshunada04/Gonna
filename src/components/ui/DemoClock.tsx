@@ -5,13 +5,12 @@ import { formatPlanTime } from '@/lib/plans'
 import { useClock } from '@/hooks/useClock'
 
 // Demo mode only: the demo clock pill (and its sheet), a "Demo" label and "Exit demo".
+// "Reset demo data" is on Settings.
 export function DemoClock({
   setNow,
-  onReset,
   onExit,
 }: {
   setNow: (value: string) => void
-  onReset: () => void
   onExit: () => void
 }) {
   const { now } = useClock()
@@ -83,15 +82,6 @@ export function DemoClock({
             >
               Set demo time
             </PrimaryButton>
-            <button
-              className="text-link reset-demo"
-              onClick={() => {
-                onReset()
-                close()
-              }}
-            >
-              Reset demo
-            </button>
           </section>
         </div>
       )}

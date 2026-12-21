@@ -34,10 +34,10 @@ Working rules:
   holds the current view and the screen flow and renders one screen at a time.
 - `src/components/screens/` – one file per screen (Home, Save, QuickSave, Details,
   Screenshot, Confirm, Reschedule, Lock, Moment, CheckIn, StillWant, MyWeek, FirstRun,
-  PlanMissing, InstallShortcut).
+  PlanMissing, InstallShortcut, Settings).
 - `src/components/ui/` – shared pieces: Icon, StatusBar, Header, WeekButton, PrimaryButton,
   ToastRegion, PlanRow, PlanConfirmation, WhenPicker, ReelLinkCard, PlanPicture, WeekGrid,
-  WeekClashCard, DemoClock, DueBanner, CalendarButton, CalendarUpdateCard.
+  WeekClashCard, DemoClock, DueBanner, CalendarButton, CalendarUpdateCard, ConfirmSheet.
 - `src/hooks/` – `useMode` (real or demo; see below), `useClock` (the one "now"),
   `useStoredState` (localStorage),
   `usePlans`, `useCommitments` (My week and its clash queue), `useSaveFlow` (link → time →
@@ -49,7 +49,7 @@ Working rules:
   `src/lib/screenshot.ts` (browser-side resize and thumbnail), `src/lib/week.ts`.
 - `src/app/(frontend)/styles.css` – the CSS entry: Google Fonts, `@import 'tailwindcss'`,
   then `src/styles/tokens.css` and the parts in `src/styles/` in cascade order (base, voice,
-  home, save, confirm, moment, my-week, demo-clock, layout, controls, a11y). Keep that
+  home, save, confirm, moment, my-week, demo-clock, settings, layout, controls, a11y). Keep that
   order; add new rules to the part they belong to.
 - `src/styles/tokens.css` – every color, type size, spacing step, radius, shadow and motion
   duration, named by role (`--color-accent`, `--color-text-muted`, `--radius-card`,
@@ -98,11 +98,12 @@ share state. Storage keys and the migration live in `src/lib/storage.ts`.
   `gonna.real.commitments`). The first plain open shows the first-run screen ("Set up my
   week" / "Try the demo"; `gonna.firstRunDone`); a shared `/save?u=` link skips it. Home's
   greeting has no name. No demo clock and no lock screen.
-  - Banner (`findBannerPlan`, `src/lib/check-ins.ts`): from 30 minutes before a plan until
-    30 minutes after it starts, while unanswered, Home shows its moment card at the top.
+  - Banner (`findBannerPlan`, `src/lib/check-ins.ts`): from the check-in time (Settings; 30
+    minutes before unless changed, none when off) until 30 minutes after a plan starts, while unanswered, Home shows its moment card at the top.
     "Not now" stores `bannerDismissedFor` (the plan's time; a moved plan shows it again).
   - "Did you make it?" (`findCatchUpCheckIn`): checked on every tick and open, from Home.
-    Due at 8 PM on the plan's day (or its own time if later); a missed evening is asked at
+    Due at the evening check-in time (Settings; 8 PM unless changed) on the plan's day (or
+    its own time if later); a missed evening is asked at
     the next open, oldest first, one at a time, once per plan (`checkInAskedAt`), and only
     for plans from the last 7 days. Older unanswered plans stay on Home without a question.
 - **Demo:** "Try the demo" or `?demo=1` (stored as `gonna.mode`; the parameter is dropped
@@ -113,6 +114,30 @@ share state. Storage keys and the migration live in `src/lib/storage.ts`.
 - Data under the old keys (`gonna.plans`, `gonna.commitments`, `gonna.now`) is moved to the
   demo keys once (`migrateLegacyKeys`) and the old keys removed.
 - New ids come from `newId` (time plus a random part), never `Date.now()` alone.
+
+## Settings
+
+Home's gear (a 44px icon button named "Settings", next to "My week"; Home only) opens
+`SettingsScreen`. Choices live in `src/lib/settings.ts` (`cleanSettings` repairs anything
+stored that isn't on offer) and are kept per mode (`gonna.<mode>.settings`, `useSettings`).
+
+- **Check in before a plan:** 15, 30 (default) or 60 minutes, or Off. Drives Home's banner,
+  the demo's notification window (`findDuePlan`), "I'll check in at …" on the Saved step and
+  the alarm in calendar files added from then on (Off: no banner, no notification, no line,
+  no VALARM).
+- **Evening check-in:** 6–11 PM, default 8 PM: when "Did you make it?" comes (both modes).
+- **AI reading of screenshots:** On (default) or Off. Off: the Saved step offers "Type the
+  details" instead of "Add a screenshot", which opens the same details form empty
+  (`typeDetails`); nothing is sent to `/api/analyze-reel`.
+- Real mode: "Try the demo", and "Delete all my data", which asks first in an in-app sheet
+  (`ConfirmSheet`; "Keep my data" has focus, Escape cancels) and then removes
+  `gonna.real.*` and `gonna.firstRunDone` (`deleteRealData`) and starts again at the first
+  run. The demo's data is never touched.
+- Demo mode: "Reset demo data" (moved from the demo clock's sheet).
+- The app remounts after a mode switch or a delete (`useMode`'s `epoch`); a `/save?u=` or
+  `/plan/<id>` entry isn't replayed once the address is back at `/`.
+- `GonnaApp.tsx` renders the frame; the state and handlers are in `src/hooks/useAppState.ts`
+  and the screen switch in `src/app/(frontend)/AppViews.tsx`.
 
 ## Calendar reminders
 
@@ -125,7 +150,7 @@ Real mode only; the demo has no calendar (its dates are past and its data stays 
   area the AI read, else "Gonna plan"; never "Saved reel"), start and end in UTC from the
   device's time zone (90 minutes, trips 4 hours),
   the area as the location if known, the reel link and `<this address>/plan/<id>` in the
-  notes, and an alarm 30 minutes before. Nothing reaches the calendar without the tap. The
+  notes, and an alarm at the check-in time from Settings (none when check-ins are off). Nothing reaches the calendar without the tap. The
   tap records `calendarAddedFor` (the plan's time).
 - **Moves:** every change of a plan's time goes through `updatePlan`, which raises
   `calendarSequence` (`applyPlanChanges`). The event's UID (`<id>@gonna`) never changes and
@@ -307,13 +332,14 @@ Use pnpm (`npx pnpm@10` if it isn't installed).
 - `node scripts/parse-week-live.mjs` – by hand, with `pnpm dev` running and the key set: sends
   the sample week to `/api/parse-week` (a real, billed Claude call) and checks the reply
   against `my-week.ts`. Not part of `pnpm test`.
-- `pnpm test:e2e` – with `pnpm dev` running, three suites in the installed Google Chrome via
+- `pnpm test:e2e` – with `pnpm dev` running, four suites in the installed Google Chrome via
   `playwright-core`: `scripts/e2e/clickthrough.mjs` walks the demo (demo mode, both ways into
   saving a reel, My week, outcomes; its sections are in `scripts/e2e/demo/`, helpers in
   `demo/lib.mjs` and `demo/week-lib.mjs`); `scripts/e2e/real-time.mjs` checks real mode with
   Playwright's clock (first run, demo on and off, old keys, the banner, "Did you make it?"
   catch-up, no past suggestions); `scripts/e2e/calendar.mjs` checks "Add to calendar" (the
-  downloaded .ics), moves, `/plan/<id>`, `/save?u=` links and the hidden Shortcut screen.
+  downloaded .ics), moves, `/plan/<id>`, `/save?u=` links and the hidden Shortcut screen;
+  `scripts/e2e/settings.mjs` checks Settings (timing, evening, AI off, delete, the demo's).
   `/api/analyze-reel` and `/api/parse-week` are mocked, and
   Unsplash and Google Fonts are served locally (`scripts/e2e/offline.mjs`), so a flaky
   network can't stall a page load. Screenshots go to `test-results/e2e/` (git-ignored). Env:

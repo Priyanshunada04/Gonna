@@ -57,7 +57,7 @@
   --color-warning: #d9a441; /* low-confidence marks */
   --color-error-text: #692b18;
   --color-error-border: #e8c7ba;
-  --color-danger-text: #7c2d12; /* "Reset demo" */
+  --color-danger-text: #7c2d12; /* "Delete all my data", "Reset demo data" */
 
   /* ---------- Color: week categories (My week grid and rows) ---------- */
   --color-category-class: #111;

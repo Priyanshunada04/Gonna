@@ -21,6 +21,7 @@ export function HomeScreen({
   onAddNewTime,
   onDismissCalendarUpdate,
   onInstallShortcut,
+  onSettings,
 }: {
   plans: Plan[]
   openPlan: (id: string) => void
@@ -37,6 +38,7 @@ export function HomeScreen({
   onDismissCalendarUpdate?: () => void
   // Shown only once the Shortcut's iCloud link is set (src/lib/shortcut.ts).
   onInstallShortcut?: () => void
+  onSettings: () => void
 }) {
   const { now } = useClock()
   const planned = plans.filter((plan) => plan.outcome === 'planned')
@@ -52,7 +54,7 @@ export function HomeScreen({
   return (
     <div className="screen">
       <StatusBar />
-      <Header onWeek={onWeek} />
+      <Header onWeek={onWeek} onSettings={onSettings} />
       <main className="content home-content has-bottom-action">
         <div className="home-title">
           <p>{formatDay(now)}</p>

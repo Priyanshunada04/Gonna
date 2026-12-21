@@ -11,6 +11,7 @@ import {
 import { placeholderTitle } from '@/lib/ics'
 import { myWeekCommitments } from '@/lib/my-week'
 import { describeReelLink, parseReelLink } from '@/lib/reel-link'
+import { type CheckInLead } from '@/lib/settings'
 
 export const museumImage =
   'https://images.unsplash.com/photo-1784588546615-23063accd909?crop=entropy&cs=tinysrgb&fit=crop&fm=jpg&q=82&w=500'
@@ -82,6 +83,7 @@ export type View =
   | 'plan-link'
   | 'plan-missing'
   | 'install-shortcut'
+  | 'settings'
 
 // The seed week is a made-up student's week (src/lib/my-week.ts), shared with the tests.
 export const seedCommitments: Commitment[] = myWeekCommitments.map(({ type, ...item }, index) => ({
@@ -187,18 +189,19 @@ export function savedDayLabel(savedAt: string, now: string) {
   return `on ${new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(date)}`
 }
 
-// Gonna checks in (the lock-screen notification) this many minutes before a plan.
-export const checkInLeadMinutes = 30
-
-// "3:30 PM": when Gonna will check in for a plan, or null if that moment has passed.
-export function checkInTime(when: string, now: string) {
-  const checkIn = addMinutes(when, -checkInLeadMinutes)
+// "3:30 PM": when Gonna will check in for a plan, `lead` minutes before it (Settings), or
+// null if that moment has passed or check-ins are off.
+export function checkInTime(when: string, now: string, lead: CheckInLead) {
+  if (lead === null) return null
+  const checkIn = addMinutes(when, -lead)
   return checkIn >= now ? formatShortTime(checkIn.slice(11, 16)) : null
 }
 
-// The planned plan whose check-in window (the 30 minutes before it) contains `now`.
-export function findDuePlan(plans: Plan[], now: string) {
-  const windowEnd = addMinutes(now, checkInLeadMinutes)
+// The planned plan whose check-in window (the `lead` minutes before it) contains `now`;
+// none when check-ins are off.
+export function findDuePlan(plans: Plan[], now: string, lead: CheckInLead) {
+  if (lead === null) return undefined
+  const windowEnd = addMinutes(now, lead)
   return plans
     .filter(
       (plan): plan is Plan & { when: string } =>

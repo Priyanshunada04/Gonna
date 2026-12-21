@@ -17,6 +17,7 @@ export function ConfirmScreen({
   navigate,
   extraction,
   analysisFailed,
+  typing = false,
   screenshotPreview,
   onWeek,
 }: {
@@ -25,6 +26,8 @@ export function ConfirmScreen({
   navigate: (view: View) => void
   extraction: ReelExtraction
   analysisFailed: boolean
+  // AI reading off (Settings): typed from scratch; nothing was read.
+  typing?: boolean
   screenshotPreview: string
 }) {
   const [values, setValues] = useState<EditableExtraction>(
@@ -47,7 +50,11 @@ export function ConfirmScreen({
   return (
     <div className="screen">
       <StatusBar />
-      <Header title="Check the details" onBack={() => navigate('add-screenshot')} onWeek={onWeek} />
+      <Header
+        title={typing ? 'Add details' : 'Check the details'}
+        onBack={() => navigate(typing ? 'details' : 'add-screenshot')}
+        onWeek={onWeek}
+      />
       <main className="content confirm-content">
         {analysisFailed && (
           <div className="analysis-error" role="alert">
@@ -70,17 +77,21 @@ export function ConfirmScreen({
           )}
           <div className="reel-overlay">
             <span>{values.name || 'YOUR SAVED REEL'}</span>
-            <b>{values.area || 'Add the missing details below'}</b>
+            <b>
+              {values.area ||
+                (typing ? 'Add what you know below' : 'Add the missing details below')}
+            </b>
           </div>
           <span className="reel-badge">REEL</span>
         </div>
         <section className="facts">
           {extractionKeys.map((key) => {
             const found = Boolean(extraction[key].value)
+            const missing = typing ? 'Optional.' : 'Not found. Add it or skip.'
             const lowConfidence = found && extraction[key].confidence < 0.65
             return (
               <label
-                className={`fact-row ${found ? '' : 'missing'} ${lowConfidence ? 'low-confidence' : ''}`}
+                className={`fact-row ${found || typing ? '' : 'missing'} ${lowConfidence ? 'low-confidence' : ''}`}
                 key={key}
               >
                 <span>{labels[key]}</span>
@@ -96,7 +107,7 @@ export function ConfirmScreen({
                     Source: “{extraction[key].source}”
                   </small>
                 ) : (
-                  <small>Not found. Add it or skip.</small>
+                  <small>{missing}</small>
                 )}
               </label>
             )
