@@ -10,7 +10,7 @@ import {
 } from '@/lib/free-time'
 import { hasName, linkNoun, planLabel } from '@/lib/plan-name'
 import { myWeekCommitments } from '@/lib/my-week'
-import { describeReelLink, isReelLink, parseReelLink } from '@/lib/reel-link'
+import { describeReelLink, fromReelApp, parseReelLink } from '@/lib/reel-link'
 import { museumImage, trailImage } from '@/lib/seed-images'
 import { type CheckInLead } from '@/lib/settings'
 
@@ -153,7 +153,7 @@ export function planMeta(plan: Plan) {
   if (hasName(plan.title) && read) return read
   const { host, label } = describeReelLink(plan.reelUrl)
   if (!hasName(plan.title) && !read) return label
-  return `${isReelLink(plan.reelUrl) ? 'Reel' : 'Link'} from ${host}`
+  return `${fromReelApp(plan.reelUrl) ? 'Reel' : 'Link'} from ${host}`
 }
 
 export const reelHref = (plan: Plan) => parseReelLink(plan.reelUrl) ?? undefined

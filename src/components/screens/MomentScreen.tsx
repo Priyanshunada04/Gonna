@@ -109,7 +109,7 @@ export function MomentScreen({
             target="_blank"
             rel="noopener noreferrer"
           >
-            Open original {linkNoun(plan)} <Icon name="arrow" size={16} />
+            {`Open original ${linkNoun(plan)}`} <Icon name="arrow" size={16} />
           </a>
           {onAddToCalendar && plan.when && plan.outcome === 'planned' && (
             <>
@@ -122,8 +122,7 @@ export function MomentScreen({
               </CalendarButton>
               {change && (
                 <p className="calendar-note">
-                  If your calendar still shows the old {change === 'moved' ? 'time' : 'name'},
-                  delete that one.
+                  {`If your calendar still shows the old ${change === 'moved' ? 'time' : 'name'}, delete that one.`}
                 </p>
               )}
             </>

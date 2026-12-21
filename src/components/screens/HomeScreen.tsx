@@ -17,7 +17,7 @@ import {
   type View,
 } from '@/lib/plans'
 import { useClock } from '@/hooks/useClock'
-import { isReelLink } from '@/lib/reel-link'
+import { fromReelApp } from '@/lib/reel-link'
 import { shortcutAvailable } from '@/lib/shortcut'
 
 export function HomeScreen({
@@ -80,7 +80,7 @@ export function HomeScreen({
         time={plan.when ? formatPlanTime(plan.when) : undefined}
         onClick={() => openPlan(plan.id)}
       />
-      {onReadNow && plan.savedOffline && isReelLink(plan.reelUrl) && (
+      {onReadNow && plan.savedOffline && fromReelApp(plan.reelUrl) && (
         <p className="read-later">
           Not read yet ·{' '}
           <button type="button" className="text-link" onClick={() => onReadNow(plan.id)}>

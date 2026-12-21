@@ -55,7 +55,15 @@ export function linkKind(href: string): LinkKind {
     return 'tiktok'
   return 'link'
 }
-export const isReelLink = (href: string) => linkKind(href) !== 'link'
+// Any Instagram or TikTok address (a reel, a profile, the home page): still worded as a reel.
+// Only another site's link is called a link ("This isn't a reel…").
+export function fromReelApp(href: string) {
+  try {
+    return /(^|\.)(instagram|tiktok)\.com$/.test(new URL(href).hostname.toLowerCase())
+  } catch {
+    return false
+  }
+}
 
 // A plan's link when it has no name: "Instagram reel", "TikTok reel" or "Link from x.com".
 export function linkLabel(href: string) {

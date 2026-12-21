@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { hasName, linkNoun, oldPlaceholderTitle, planLabel, readLabel } from './plan-name.ts'
-import { isReelLink, linkKind, linkLabel } from './reel-link.ts'
+import { fromReelApp, linkKind, linkLabel } from './reel-link.ts'
 
 describe('linkKind', () => {
   test('Instagram reels, posts, IGTV and share links', () => {
@@ -35,7 +35,8 @@ describe('linkKind', () => {
       'not a url',
     ])
       assert.equal(linkKind(href), 'link', href)
-    assert.equal(isReelLink('https://www.linkedin.com/feed/'), false)
+    assert.equal(fromReelApp('https://www.linkedin.com/feed/'), false)
+    assert.equal(fromReelApp('https://www.instagram.com/'), true)
   })
   test('labels', () => {
     assert.equal(linkLabel('https://www.instagram.com/reel/C8x/'), 'Instagram reel')
@@ -67,5 +68,7 @@ describe('plan names', () => {
   test('reel or link', () => {
     assert.equal(linkNoun(plan), 'reel')
     assert.equal(linkNoun({ reelUrl: 'https://www.linkedin.com/posts/x' }), 'link')
+    // The demo's seed plans link to Instagram's home page: still a reel in the copy.
+    assert.equal(linkNoun({ reelUrl: 'https://www.instagram.com/' }), 'reel')
   })
 })

@@ -8,29 +8,23 @@
 //   node scripts/visual/snapshots.mjs --compare docs/visual/baseline test-results/visual/current
 //
 // `pnpm test:visual` captures into test-results/visual/current and compares with
-// docs/visual/phase-3. Deterministic on purpose: the demo clock is fixed (Sun, Nov 15, 7 AM),
+// docs/visual/phase-4. The views are in views.mjs and views-phase4.mjs. Deterministic on purpose: the demo clock is fixed (Sun, Nov 15, 7 AM),
 // the two APIs are mocked, the seed photos and fonts are the app's own
 // (public/demo, public/fonts), nothing may reach the internet, Chrome rasterises text with fixed flags,
 // motion is reduced, and each capture waits for every font and image.
 //
 // Env: E2E_BASE_URL (default http://localhost:3000), CHROME_PATH (default: installed Chrome).
-import { mkdir, readFile, rm } from 'node:fs/promises'
+import { mkdir, rm } from 'node:fs/promises'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
-import { myWeekReply, myWeekText } from '../../src/lib/my-week.ts'
+import { myWeekReply } from '../../src/lib/my-week.ts'
 import { compareSets } from './compare.mjs'
 import { renderFlags, serveFontsLocally } from './local-fonts.mjs'
+import { base, realViews, seededOnly, views } from './views.mjs'
+import { phase4Demo, phase4Real } from './views-phase4.mjs'
 
-const here = path.dirname(fileURLToPath(import.meta.url))
-const base = (process.env.E2E_BASE_URL || 'http://localhost:3000').replace(/\/$/, '')
 const args = process.argv.slice(2)
-const reel = 'https://www.instagram.com/reel/C8xAbc123/?igsh=xyz'
 const viewport = { width: 390, height: 844 }
-const fixtures = {
-  'photo-1784588546615': path.join(here, 'fixtures/museum.jpg'),
-  'photo-1704243439933': path.join(here, 'fixtures/trail.jpg'),
-}
 const analysis = (hours) => ({
   name: { value: 'Tartine Manufactory', source: 'Tartine Manufactory', confidence: 0.92 },
   type: { value: 'bakery', source: 'Fresh croissants daily', confidence: 0.9 },
@@ -113,15 +107,6 @@ async function newPage({ empty = false, hours = '8 AM–5 PM', week = myWeekRepl
     return route.abort()
   })
   await serveFontsLocally(page)
-  await page.route('https://images.unsplash.com/**', async (route) => {
-    const id = Object.keys(fixtures).find((key) => route.request().url().includes(key))
-    if (!id) return route.fallback()
-    return route.fulfill({
-      status: 200,
-      contentType: 'image/jpeg',
-      body: await readFile(fixtures[id]),
-    })
-  })
   await page.route('**/api/analyze-reel', (route) =>
     route.fulfill({
       status: 200,
@@ -162,199 +147,12 @@ async function snap(page, state, name) {
   })
 }
 
-const setClock = async (page, value) => {
-  await page.locator('.demo-clock').click()
-  await page.fill('.clock-sheet input[type=datetime-local]', value)
-  await page.getByRole('button', { name: 'Set demo time' }).click()
-}
-const toDetails = async (page) => {
-  await page.goto(`${base}/save?u=${encodeURIComponent(reel)}`)
-  await page.getByRole('button', { name: 'Save the plan' }).click()
-}
-const toConfirm = async (page) => {
-  await toDetails(page)
-  await page.getByRole('button', { name: /Add a screenshot/ }).click()
-  await page.setInputFiles('input[type=file]', {
-    name: 'reel.jpg',
-    mimeType: 'image/jpeg',
-    buffer: await readFile(fixtures['photo-1784588546615']),
-  })
-  await page.getByRole('button', { name: 'Continue' }).click()
-  await page.getByRole('button', { name: 'Save details' }).waitFor()
-}
-const openWeek = async (page) => {
-  await page.goto(base)
-  await page.getByRole('button', { name: 'My week', exact: true }).click()
-}
-const tellWeek = async (page, words) => {
-  if (!(await page.locator('#week-text').count()))
-    await page.getByRole('button', { name: 'or type it instead' }).click()
-  await page.fill('#week-text', words)
-  await page.getByRole('button', { name: 'Read my week' }).click()
-  await page.locator('.week-draft').waitFor()
-}
-
-// Each view: [name, how to get there]. Every one starts from a fresh page.
-const views = {
-  home: async ({ page }) => page.goto(base),
-  'save-link': async ({ page }) => {
-    await page.goto(base)
-    await page.getByRole('button', { name: 'Save a reel' }).click()
-  },
-  'save-link-filled': async ({ page }) => {
-    await page.goto(base)
-    await page.getByRole('button', { name: 'Save a reel' }).click()
-    await page.fill('#reel-link', reel)
-  },
-  when: async ({ page }) => page.goto(`${base}/save?u=${encodeURIComponent(reel)}`),
-  'when-someday': async ({ page }) => {
-    await page.goto(`${base}/save?u=${encodeURIComponent(reel)}`)
-    await page.getByRole('button', { name: 'Someday' }).click()
-  },
-  details: async ({ page }) => toDetails(page),
-  'details-name': async ({ page }) => {
-    await toDetails(page)
-    await page.fill('#plan-label', 'Taco spot in the Mission')
-  },
-  'add-screenshot': async ({ page }) => {
-    await toDetails(page)
-    await page.getByRole('button', { name: /Add a screenshot/ }).click()
-  },
-  confirm: async ({ page }) => toConfirm(page),
-  'home-toast': async ({ page }) => {
-    await toConfirm(page)
-    await page.getByRole('button', { name: 'Save details' }).click()
-  },
-  'my-week': async ({ page }) => openWeek(page),
-  'my-week-typing': async ({ page }) => {
-    await openWeek(page)
-    await page.getByRole('button', { name: 'or type it instead' }).click()
-    await page.fill('#week-text', myWeekText)
-  },
-  'my-week-heard': async ({ page }) => {
-    await openWeek(page)
-    await tellWeek(page, myWeekText)
-  },
-  'demo-clock': async ({ page }) => {
-    await page.goto(base)
-    await page.locator('.demo-clock').click()
-  },
-}
-const seededOnly = {
-  reschedule: async ({ page }) => {
-    // Tue 10:30 AM is after a 10 AM closing.
-    await page.goto(`${base}/save?u=${encodeURIComponent(reel)}`)
-    await page.getByRole('button', { name: /Tue 10:30 AM/ }).click()
-    await page.getByRole('button', { name: 'Save the plan' }).click()
-    await page.getByRole('button', { name: /Add a screenshot/ }).click()
-    await page.setInputFiles('input[type=file]', {
-      name: 'reel.jpg',
-      mimeType: 'image/jpeg',
-      buffer: await readFile(fixtures['photo-1784588546615']),
-    })
-    await page.getByRole('button', { name: 'Continue' }).click()
-    await page.getByRole('button', { name: 'Save details' }).click()
-    await page.getByRole('button', { name: 'Keep my time' }).waitFor()
-  },
-  'lock-notification': async ({ page }) => {
-    await page.goto(base)
-    await setClock(page, '2026-11-19T17:40')
-  },
-  moment: async ({ page }) => {
-    await page.goto(base)
-    await page.locator('.plan-row', { hasText: 'SFMOMA student night' }).click()
-  },
-  'moment-no-picture': async ({ page }) => {
-    await toDetails(page)
-    await page.getByRole('button', { name: 'Skip for now' }).click()
-    await page.locator('.plan-row', { hasText: 'Instagram reel' }).click()
-  },
-  'did-you-make-it': async ({ page }) => {
-    await page.goto(base)
-    await setClock(page, '2026-11-19T20:00')
-  },
-  'still-want': async ({ page }) => {
-    await page.goto(base)
-    for (let push = 2; push <= 3; push++) {
-      await page.locator('.plan-row', { hasText: 'Mount Sutro trail' }).click()
-      await page.getByRole('button', { name: 'Next week' }).click()
-    }
-    await page.locator('.plan-row', { hasText: 'Mount Sutro trail' }).click()
-    // The "Moved …" toast from the last push would differ in timing; wait for it to go.
-    await page
-      .locator('.toast')
-      .waitFor({ state: 'detached', timeout: 10_000 })
-      .catch(() => {})
-  },
-  'my-week-clash': async ({ page }) => {
-    await openWeek(page)
-    await tellWeek(page, 'Midterm Thursday 5–7')
-    await page.getByRole('button', { name: 'Looks right' }).click()
-    await page.locator('.week-clash').waitFor()
-  },
-}
-
-// Real mode (Phases 2 and 3), at fixed local times: Mon, Dec 7, 2026, 9 AM unless a view moves on.
-const realSave = async (page) => {
-  await page.addInitScript(() => localStorage.setItem('gonna.firstRunDone', '1'))
-  await toDetails(page)
-  await page.getByRole('button', { name: 'Skip for now' }).click()
-  return JSON.parse(await page.evaluate(() => localStorage.getItem('gonna.real.plans'))).at(-1).when
-}
-const reopenAt = async (page, local) => {
-  await page.clock.setFixedTime(new Date(`${local}:00-08:00`))
-  await page.goto(base)
-  await page.locator('.home-title, .checkin-copy').first().waitFor()
-}
-const minus20 = (when) => {
-  const date = new Date(new Date(`${when}:00-08:00`).getTime() - 20 * 60_000 - 8 * 3_600_000)
-  return date.toISOString().slice(0, 16)
-}
-const realViews = {
-  'first-run': async ({ page }) => page.goto(base),
-  home: async ({ page }) => {
-    await page.goto(base)
-    await page.getByRole('button', { name: 'Skip setup' }).click()
-  },
-  'due-banner': async ({ page }) => reopenAt(page, minus20(await realSave(page))),
-  // Saved for later today (Mon, Dec 7); the evening is missed and the app opens Tuesday.
-  'did-you-make-it-next-day': async ({ page }) => {
-    await realSave(page)
-    await reopenAt(page, '2026-12-08T08:30')
-  },
-  // Phase 3: "Add to calendar" on the Saved step and the moment card, Home's offer of a moved
-  // plan's new time, and /plan/<id> for a plan this browser doesn't have.
-  'saved-add-to-calendar': async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('gonna.firstRunDone', '1'))
-    await toDetails(page)
-  },
-  'moment-add-to-calendar': async ({ page }) => {
-    await realSave(page)
-    await page.locator('.plan-row').first().click()
-  },
-  'calendar-moved': async ({ page }) => {
-    await realSave(page)
-    await page.locator('.plan-row').first().click()
-    await Promise.all([
-      page.waitForEvent('download'),
-      page.getByRole('button', { name: 'Add to calendar', exact: true }).click(),
-    ])
-    await page.getByRole('button', { name: 'Next week' }).click()
-    // Reopened, so the "Moved…" toast isn't in the picture.
-    await page.goto(base)
-    await page.locator('.calendar-update').waitFor()
-  },
-  'plan-not-on-this-phone': async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem('gonna.firstRunDone', '1'))
-    await page.goto(`${base}/plan/reel-not-here`)
-    await page.locator('.plan-missing-content').waitFor()
-  },
-}
-
+// Phase 4's views come last, so the earlier views keep their numbers.
 for (const [state, list] of [
   ['seeded', { ...views, ...seededOnly }],
   ['empty', views],
-  ['real', realViews],
+  ['real', { ...realViews, ...phase4Real }],
+  ['seeded', phase4Demo],
 ]) {
   for (const [name, go] of Object.entries(list)) {
     const options =

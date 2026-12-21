@@ -1,4 +1,4 @@
-import { describeReelLink, isReelLink } from '@/lib/reel-link'
+import { describeReelLink, fromReelApp } from '@/lib/reel-link'
 import { Icon } from '@/components/ui/Icon'
 
 export function ReelLinkCard({ href }: { href: string }) {
@@ -9,9 +9,7 @@ export function ReelLinkCard({ href }: { href: string }) {
         <Icon name="link" size={18} />
       </span>
       <span className="reel-link-copy">
-        <b>
-          {isReelLink(href) ? 'Reel' : 'Link'} from {host}
-        </b>
+        <b>{`${fromReelApp(href) ? 'Reel' : 'Link'} from ${host}`}</b>
         <small>{label}</small>
       </span>
       <Icon name="arrow" size={16} />

@@ -1,4 +1,4 @@
-import { isReelLink, linkLabel } from './reel-link.ts'
+import { fromReelApp, linkLabel } from './reel-link.ts'
 
 // What a plan is called. A plan is saved without a name; it gets one from the screenshot
 // read, "What is it?" or the details form. Until then it is shown by what the read found
@@ -26,6 +26,6 @@ export function planLabel(plan: Named) {
   return readLabel(plan) || (plan.reelUrl ? linkLabel(plan.reelUrl) : '') || 'Gonna plan'
 }
 
-// "reel" or "link", for copy like "Open the original reel".
+// "reel" or "link", for copy like "Open original reel": a link only from another site.
 export const linkNoun = (plan: Pick<Named, 'reelUrl'>) =>
-  plan.reelUrl && !isReelLink(plan.reelUrl) ? 'link' : 'reel'
+  plan.reelUrl && !fromReelApp(plan.reelUrl) ? 'link' : 'reel'

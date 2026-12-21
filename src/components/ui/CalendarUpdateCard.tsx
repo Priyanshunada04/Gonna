@@ -22,7 +22,7 @@ export function CalendarUpdateCard({
           ? `${planLabel(plan)} moved to ${formatPlanTime(plan.when)}`
           : `${planLabel(plan)} has a new name`}
       </h2>
-      <p>If your calendar still shows the old {moved ? 'time' : 'name'}, delete that one.</p>
+      <p>{`If your calendar still shows the old ${moved ? 'time' : 'name'}, delete that one.`}</p>
       <div className="calendar-update-actions">
         <CalendarButton onClick={onAdd}>
           {moved ? 'Add the new time' : 'Update the calendar event'}

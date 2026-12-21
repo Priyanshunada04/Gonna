@@ -371,13 +371,13 @@ Use pnpm (`npx pnpm@10` if it isn't installed).
   kinds), `failures` (failure states). Screenshots go to `test-results/e2e/` (git-ignored).
   Env: `E2E_BASE_URL`, `CHROME_PATH`, `E2E_SCREENSHOTS`.
 - `pnpm test:visual` – with `pnpm dev` running, captures every view at 390×844: the demo's
-  seeded and empty states and eight real-mode views at fixed times
-  (`scripts/visual/snapshots.mjs`: mocked APIs, the app's own photos and fonts, fixed Chrome
+  seeded and empty states and real-mode views at fixed times (`scripts/visual/snapshots.mjs`
+  runs `views.mjs` and `views-phase4.mjs`; mocked APIs, the app's photos and fonts, fixed Chrome
   text flags (`local-fonts.mjs`), any request not to the app or a local fixture
   logged as `OUTSIDE` and failing the run, reduced motion, waits for fonts
   and decoded images; the pixel compare is `compare.mjs`) and compares them pixel by pixel with
-  the latest approved set, `docs/visual/phase-3/` (what changed and why:
-  `docs/visual/phase-3/CHANGES.md`). A refactor must keep all 43 identical. When a change is
+  the latest approved set, `docs/visual/phase-4/` (what changed and why:
+  `docs/visual/phase-4/CHANGES.md`). A refactor must keep all 62 identical. When a change is
   meant to look different, capture a new set with `--out <dir>`. `docs/visual/baseline/` is
   the case study's "before" set; never overwrite it without asking.
 
