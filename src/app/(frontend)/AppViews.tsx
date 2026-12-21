@@ -21,12 +21,14 @@ import { PrivacyScreen } from '@/components/screens/PrivacyScreen'
 import { SettingsScreen } from '@/components/screens/SettingsScreen'
 import { StillWantScreen } from '@/components/screens/StillWantScreen'
 import { type AppState } from '@/hooks/useAppState'
+import { useOnline } from '@/hooks/useOnline'
 import { useSettings } from '@/hooks/useSettings'
 import { formatPlanTime, linkNoun, planLabel } from '@/lib/plans'
 
 // The current screen. Anything a view can't show (no plan to fill in, say) falls back to Home.
 export function AppViews({ app }: { app: AppState }) {
   const { settings } = useSettings()
+  const online = useOnline()
   const {
     mode,
     enterDemo,
@@ -80,6 +82,10 @@ export function AppViews({ app }: { app: AppState }) {
     onboarding,
     setOnboarding,
     onboard,
+    storageFull,
+    removePictures,
+    readNow,
+    readingLater,
   } = app
   switch (view) {
     case 'first-run':
@@ -220,6 +226,7 @@ export function AppViews({ app }: { app: AppState }) {
           onWeek={openWeek}
           onAnalyzed={onAnalyzed}
           onPrivacy={() => openPrivacy()}
+          onBack={readingLater ? goHome : undefined}
         />
       )
     case 'confirm':
@@ -291,6 +298,8 @@ export function AppViews({ app }: { app: AppState }) {
       onDismissCalendarUpdate={() => calendarUpdate && dismissCalendarUpdate(calendarUpdate)}
       onInstallShortcut={() => setView('install-shortcut')}
       onSettings={() => setView('settings')}
+      onReadNow={online && settings.readScreenshots ? readNow : undefined}
+      onRemovePictures={storageFull ? removePictures : undefined}
       homeScreenTip={
         showTip
           ? {

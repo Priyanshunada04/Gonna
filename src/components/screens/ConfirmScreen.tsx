@@ -42,6 +42,8 @@ export function ConfirmScreen({
       }),
     ) as EditableExtraction,
   )
+  // Typed from scratch: AI reading is off, or "Name it myself" after a read that failed.
+  const typed = typing || analysisFailed
   const labels: Record<ExtractedKey, string> = {
     name: 'Name',
     type: 'Type',
@@ -54,16 +56,11 @@ export function ConfirmScreen({
     <div className="screen">
       <StatusBar />
       <Header
-        title={typing ? 'Add details' : 'Check the details'}
+        title={typed ? 'Add details' : 'Check the details'}
         onBack={() => navigate(typing ? 'details' : 'add-screenshot')}
         onWeek={onWeek}
       />
       <main className="content confirm-content">
-        {analysisFailed && (
-          <div className="analysis-error" role="alert">
-            I couldn&apos;t read this one. Fill in the name and save anyway.
-          </div>
-        )}
         <div className="reel-preview">
           {screenshotPreview ? (
             <Image
@@ -81,8 +78,7 @@ export function ConfirmScreen({
           <div className="reel-overlay">
             <span>{values.name || `YOUR SAVED ${noun.toUpperCase()}`}</span>
             <b>
-              {values.area ||
-                (typing ? 'Add what you know below' : 'Add the missing details below')}
+              {values.area || (typed ? 'Add what you know below' : 'Add the missing details below')}
             </b>
           </div>
           <span className="reel-badge">{noun.toUpperCase()}</span>
@@ -90,13 +86,13 @@ export function ConfirmScreen({
         <section className="facts">
           {extractionKeys.map((key) => {
             const found = Boolean(extraction[key].value)
-            const missing = typing ? 'Optional.' : 'Not found. Add it or skip.'
+            const missing = typed ? 'Optional.' : 'Not found. Add it or skip.'
             const lowConfidence = found && extraction[key].confidence < 0.65
             // No name read (or nothing read): ask "What is it?", with nothing filled in.
             const label = key === 'name' && !found ? 'What is it?' : labels[key]
             return (
               <label
-                className={`fact-row ${found || typing ? '' : 'missing'} ${lowConfidence ? 'low-confidence' : ''}`}
+                className={`fact-row ${found || typed ? '' : 'missing'} ${lowConfidence ? 'low-confidence' : ''}`}
                 key={key}
               >
                 <span>{label}</span>

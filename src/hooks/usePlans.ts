@@ -10,7 +10,7 @@ import { storageKeys } from '@/lib/storage'
 export function usePlans() {
   const { now } = useClock()
   const { mode } = useMode()
-  const [plans, setPlans, loaded] = useStoredState(
+  const [plans, setPlans, loaded, storageFull] = useStoredState(
     storageKeys(mode).plans,
     mode === 'demo' ? seedPlans : [],
     migratePlans,
@@ -35,5 +35,24 @@ export function usePlans() {
       current.map((plan) => (plan.id === id ? { ...plan, outcome, resolvedAt } : plan)),
     )
 
-  return { plans, setPlans, updatePlan, recordOutcome, restoreOutcome, loaded }
+  // Storage full: drop the pictures of every plan but the newest; the save is retried as the
+  // plans change.
+  const removePictures = () => {
+    const newest = plans.reduce<Plan | undefined>(
+      (last, plan) => (!last || plan.savedAt > last.savedAt ? plan : last),
+      undefined,
+    )
+    setPlans(plans.map((plan) => (plan === newest ? plan : { ...plan, image: '' })))
+  }
+
+  return {
+    plans,
+    setPlans,
+    updatePlan,
+    recordOutcome,
+    restoreOutcome,
+    loaded,
+    storageFull,
+    removePictures,
+  }
 }

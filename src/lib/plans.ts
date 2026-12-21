@@ -42,6 +42,8 @@ export type Plan = {
   image: string
   reelUrl: string
   savedAt: string
+  // Saved while offline and not read or named since: Home offers "Read now" once online.
+  savedOffline?: boolean
   // Time of day ("HH:MM") you're free until, from the free window the plan was saved into.
   freeUntil?: string
   // Opening hours as read from the screenshot ("8 AM–5 PM"), for fitting times.

@@ -201,8 +201,7 @@ past midnight, so it's timezone- and DST-proof. Times always show AM/PM ("free u
 - "When do you want to go?" shows the 3 best windows (one per day, soonest, starting at
   least 60 minutes from now) plus "This weekend" and "Someday". The window's end is saved as
   the plan's `freeUntil`.
-- Someday means no time: `when: null`, no check-in, no notification, listed under Someday
-  on Home.
+- Someday means no time: `when: null`, no check-in or notification, under Someday on Home.
 - After details are added, if the chosen time clashes with the opening hours or the type's
   usual times (bakery/café mornings, restaurant lunch or dinner, museum/outdoors daytime,
   event evenings), a screen offers "[Name] closes at [time]. Move to [best window]?" with
@@ -217,19 +216,13 @@ past midnight, so it's timezone- and DST-proof. Times always show AM/PM ("free u
 In the demo, the clock starts on Sun, Nov 15, 7 AM (a bakery's top pick is "Today 8 AM · free until
 1 PM").
 
-- "Tell me your week, the way you'd say it to a friend": voice first. A large centered mic
-  under the heading, labeled "Tap to talk" → "Listening… tap to stop" → "Reading your
-  week…", with a live transcript box and a Stop button while listening; after stopping, what
-  was heard is in an editable text box. Until the mic is really capturing, the status says
-  "Getting the mic ready…". Browsers end recognition sessions on their own (pauses, ~1 min,
-  network blips); `useSpeechInput` starts a new one until Stop is tapped (giving up after 3
-  sessions in a row that hear nothing), keeps words still in progress when a session ends,
-  and writes a result reported final twice only once. "or type it instead" reveals the text box. Without
-  speech recognition, or when the mic is refused, the text box shows directly with "Voice
-  isn't available here. Type your week instead." The hint is "e.g. Gym Mon, Wed, Fri 7–8 AM…" when the
-  week is empty, otherwise "Tell me what changed, e.g. Midterm Thursday 2–4". "Read my week"
-  stays disabled (saying why) until there's text, then posts `{ text, today, current }`
-  to `/api/parse-week`; `today` is the clock's date (`useClock`) and `current` is My week with ids.
+- "Tell me your week, the way you'd say it to a friend": voice first (a large mic, "Tap to
+  talk" → "Getting the mic ready…" → "Listening… tap to stop" → "Reading your week…", a live
+  transcript and Stop), then an editable text box; "or type it instead" shows the box, and
+  without speech recognition or mic access it shows directly ("Voice isn't available here.
+  Type your week instead."). `useSpeechInput` restarts sessions the browser ends until Stop
+  (gives up after 3 silent ones) and writes each final result once. "Read my week" (disabled,
+  saying why, until there's text) posts `{ text, today, current }` to `/api/parse-week`.
 - The route calls Claude like analyze-reel does (`claude-opus-5-5`, `output_config.format`
   JSON schema, effort medium, server-side refusal fallback) and returns a checked reply:
   `mode` replace (a whole week in `commitments`) or update (new items in `commitments`, ids in
@@ -248,6 +241,20 @@ In the demo, the clock starts on Sun, Nov 15, 7 AM (a bakery's top pick is "Toda
   they didn't before. My week asks about each: "[Plan] clashes with [commitment]. Move to
   [best window]?" with Move / Keep my time. Plans only move on Move; a kept clash isn't asked
   again.
+
+## Failure states
+
+A plan is saved before any AI step, so a failure never loses one. AI requests go through
+`useAiRequest` (`src/lib/ai-failure.ts`): refused while offline (`useOnline`; "You're
+offline. This needs the internet; it'll work when you're back."), "Taking longer than
+usual…" after 15 s, given up after 45 s. The screenshot step stays put and explains: AI down
+or timed out → "Try again" + "Name it myself"; 400 or a read with nothing in it → "Gonna
+couldn't read this screenshot. Try a clearer one, or name it yourself."; 429 → "Too many
+tries. Try again after [Retry-After as a clock time]." My week keeps its note, adds the 429
+time, and its button says "Try again". A plan saved offline (`savedOffline`) shows "Not read
+yet · Read now" on Home once online. If the plans can't be stored, Home says "Gonna couldn't
+save your newest plan. This phone's storage for Gonna is full." with "Remove pictures from
+past plans" (every plan but the newest), which retries the save.
 
 ## UI conventions
 
@@ -293,11 +300,10 @@ size (1 byte–8 MB), calls Claude via `@anthropic-ai/sdk` (`claude-opus-5-5`, i
 `output_config.format` JSON schema, server-side refusal fallback), validates the result
 (including the 0–1 confidence range, which the schema can't express), and returns
 `{ name, type, area, hours, cost, dates }`, each `{ value, source, confidence }`.
-`type.value` is a category, never copied text: one of bakery, café, restaurant, event,
-museum, outdoors, trip, activity, other, or empty (enforced by the schema enum and the
-checks); `type.source` quotes the visible evidence.
-Errors are deliberately generic: `Invalid screenshot.` (400) or
-`The screenshot could not be read.` (502/503).
+`type.value` is a category, never copied text (bakery, café, restaurant, event, museum,
+outdoors, trip, activity, other, or empty; schema enum and checks); `type.source` quotes the
+evidence. Errors are generic: `Invalid screenshot.` (400) or `The screenshot could not be
+read.` (502/503).
 
 Keep the prompts, schemas, checks and error messages (both routes) stable unless asked to
 change them.
@@ -357,19 +363,13 @@ Use pnpm (`npx pnpm@10` if it isn't installed).
 - `node scripts/parse-week-live.mjs` – by hand, with `pnpm dev` running and the key set: sends
   the sample week to `/api/parse-week` (a real, billed Claude call) and checks the reply
   against `my-week.ts`. Not part of `pnpm test`.
-- `pnpm test:e2e` – with `pnpm dev` running, seven suites in the installed Google Chrome via
-  `playwright-core`: `scripts/e2e/clickthrough.mjs` walks the demo (demo mode, both ways into
-  saving a reel, My week, outcomes; its sections are in `scripts/e2e/demo/`, helpers in
-  `demo/lib.mjs` and `demo/week-lib.mjs`); `scripts/e2e/real-time.mjs` checks real mode with
-  Playwright's clock (first run, demo on and off, old keys, the banner, "Did you make it?"
-  catch-up, no past suggestions); `scripts/e2e/calendar.mjs` checks "Add to calendar" (the
-  downloaded .ics), moves, `/plan/<id>`, `/save?u=` links and the hidden Shortcut screen;
-  `scripts/e2e/settings.mjs` checks Settings (timing, evening, AI off, delete, the demo's);
-  `scripts/e2e/privacy.mjs` checks the note, the Home Screen tip and that no request leaves
-  the app; `scripts/e2e/onboarding.mjs` the first run's steps; `names.mjs` names and link kinds. Both APIs are mocked;
-  `scripts/e2e/offline.mjs` is a backstop for any outside request, so a flaky network can't
-  stall a page load. Screenshots go to `test-results/e2e/` (git-ignored). Env:
-  `E2E_BASE_URL`, `CHROME_PATH`, `E2E_SCREENSHOTS`.
+- `pnpm test:e2e` – with `pnpm dev` running, eight suites in `scripts/e2e/` (installed
+  Chrome via `playwright-core`; both APIs mocked; `offline.mjs` backstops any outside
+  request): `clickthrough` (the demo; sections in `demo/`), `real-time` (real mode with
+  Playwright's clock), `calendar` (.ics, moves, renames, `/plan/<id>`, `/save?u=`, Shortcut),
+  `settings`, `privacy` (no request leaves the app), `onboarding`, `names` (names, link
+  kinds), `failures` (failure states). Screenshots go to `test-results/e2e/` (git-ignored).
+  Env: `E2E_BASE_URL`, `CHROME_PATH`, `E2E_SCREENSHOTS`.
 - `pnpm test:visual` – with `pnpm dev` running, captures every view at 390×844: the demo's
   seeded and empty states and eight real-mode views at fixed times
   (`scripts/visual/snapshots.mjs`: mocked APIs, the app's own photos and fonts, fixed Chrome

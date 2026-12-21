@@ -5,6 +5,7 @@ import { HomeScreenTip } from '@/components/ui/HomeScreenTip'
 import { Header } from '@/components/ui/Header'
 import { PlanRow } from '@/components/ui/PlanRow'
 import { PrimaryButton } from '@/components/ui/PrimaryButton'
+import { StorageFullCard } from '@/components/ui/StorageFullCard'
 import { StatusBar } from '@/components/ui/StatusBar'
 import {
   formatDay,
@@ -16,6 +17,7 @@ import {
   type View,
 } from '@/lib/plans'
 import { useClock } from '@/hooks/useClock'
+import { isReelLink } from '@/lib/reel-link'
 import { shortcutAvailable } from '@/lib/shortcut'
 
 export function HomeScreen({
@@ -32,6 +34,8 @@ export function HomeScreen({
   onInstallShortcut,
   onSettings,
   homeScreenTip,
+  onReadNow,
+  onRemovePictures,
 }: {
   plans: Plan[]
   openPlan: (id: string) => void
@@ -51,6 +55,10 @@ export function HomeScreen({
   onSettings: () => void
   // iPhone Safari, once, after the first plan (useHomeScreenTip).
   homeScreenTip?: { onMore: () => void; onDismiss: () => void }
+  // Online with AI reading on: "Read now" for plans saved offline.
+  onReadNow?: (id: string) => void
+  // Storage full: the plans couldn't be saved (StorageFullCard).
+  onRemovePictures?: () => void
 }) {
   const { now } = useClock()
   const planned = plans.filter((plan) => plan.outcome === 'planned')
@@ -63,6 +71,25 @@ export function HomeScreen({
   const stats = monthStats(plans, now)
   const hour = parseLocal(now).getHours()
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
+  const row = (plan: Plan) => (
+    <div className="plan-row-wrap" key={plan.id}>
+      <PlanRow
+        image={plan.image}
+        title={planLabel(plan)}
+        meta={planMeta(plan)}
+        time={plan.when ? formatPlanTime(plan.when) : undefined}
+        onClick={() => openPlan(plan.id)}
+      />
+      {onReadNow && plan.savedOffline && isReelLink(plan.reelUrl) && (
+        <p className="read-later">
+          Not read yet ·{' '}
+          <button type="button" className="text-link" onClick={() => onReadNow(plan.id)}>
+            Read now
+          </button>
+        </p>
+      )}
+    </div>
+  )
   return (
     <div className="screen">
       <StatusBar />
@@ -79,6 +106,7 @@ export function HomeScreen({
             onDismiss={() => onDismissBanner?.()}
           />
         )}
+        {onRemovePictures && <StorageFullCard onRemovePictures={onRemovePictures} />}
         {homeScreenTip && <HomeScreenTip {...homeScreenTip} />}
         {calendarUpdate && (
           <CalendarUpdateCard
@@ -94,16 +122,7 @@ export function HomeScreen({
               {activePlans.length} {activePlans.length === 1 ? 'plan' : 'plans'}
             </span>
           </div>
-          {activePlans.map((plan) => (
-            <PlanRow
-              key={plan.id}
-              image={plan.image}
-              title={planLabel(plan)}
-              meta={planMeta(plan)}
-              time={formatPlanTime(plan.when)}
-              onClick={() => openPlan(plan.id)}
-            />
-          ))}
+          {activePlans.map(row)}
           {!activePlans.length && (
             <p className="empty-note">Nothing waiting. Save something worth doing.</p>
           )}
@@ -114,15 +133,7 @@ export function HomeScreen({
               <h2>Someday</h2>
               <span>No date yet</span>
             </div>
-            {somedayPlans.map((plan) => (
-              <PlanRow
-                key={plan.id}
-                image={plan.image}
-                title={planLabel(plan)}
-                meta={planMeta(plan)}
-                onClick={() => openPlan(plan.id)}
-              />
-            ))}
+            {somedayPlans.map(row)}
           </section>
         )}
         <div className="stat-line">

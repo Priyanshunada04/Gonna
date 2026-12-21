@@ -44,7 +44,16 @@ export function useAppState({ initialView = 'home', sharedReelUrl, planId }: App
   const [weekFrom, setWeekFrom] = useState<View>('home')
   const { now } = useClock()
   const { toast, say, closeToast } = useToast()
-  const { plans, setPlans, updatePlan, recordOutcome, restoreOutcome, loaded } = usePlans()
+  const {
+    plans,
+    setPlans,
+    updatePlan,
+    recordOutcome,
+    restoreOutcome,
+    loaded,
+    storageFull,
+    removePictures,
+  } = usePlans()
   const { commitments, changeWeek, removeCommitment, weekClash, answerWeekClash, resetWeek } =
     useCommitments({ plans, updatePlan, say })
   const { calendarOn, addToCalendar, dismissCalendarUpdate } = useCalendar({ updatePlan, say })
@@ -66,6 +75,8 @@ export function useAppState({ initialView = 'home', sharedReelUrl, planId }: App
     saveDetails,
     moveToSuggestion,
     resetSaveFlow,
+    readNow,
+    readingLater,
   } = useSaveFlow({
     sharedReelUrl,
     plans,
@@ -168,6 +179,10 @@ export function useAppState({ initialView = 'home', sharedReelUrl, planId }: App
   }
 
   return {
+    storageFull,
+    removePictures,
+    readNow,
+    readingLater,
     onboarding,
     setOnboarding,
     onboard,

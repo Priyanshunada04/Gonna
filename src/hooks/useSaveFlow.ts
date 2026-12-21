@@ -63,6 +63,8 @@ export function useSaveFlow({
   const [screenshotPreview, setScreenshotPreview] = useState('')
   // Small JPEG of the analyzed screenshot, kept with the plan. '' when none could be made.
   const [screenshotThumbnail, setScreenshotThumbnail] = useState('')
+  // The screenshot step was opened by "Read now" on Home (its back button goes Home).
+  const [readingLater, setReadingLater] = useState(false)
   const detailsPlan = plans.find(({ id }) => id === detailsPlanId)
 
   const onAnalyzed = (
@@ -104,18 +106,27 @@ export function useSaveFlow({
       image: '',
       reelUrl,
       savedAt: now,
+      ...(navigator.onLine ? {} : { savedOffline: true }),
     }
     setPlans([...plans, plan])
     setSelectedPlanId(plan.id)
     setDetailsPlanId(plan.id)
     setReelUrl('')
+    setReadingLater(false)
     setView('details')
+  }
+
+  // "Not read yet · Read now" on Home, for a plan saved offline.
+  const readNow = (id: string) => {
+    setDetailsPlanId(id)
+    setReadingLater(true)
+    setView('add-screenshot')
   }
 
   // The confirmation was shown right after "Save the plan"; the notification waits for the
   // check-in window (see setDemoNow).
   const finishDetails = (changes?: Partial<Plan>, message?: string) => {
-    if (detailsPlan && changes) updatePlan(detailsPlan.id, changes)
+    if (detailsPlan && changes) updatePlan(detailsPlan.id, { ...changes, savedOffline: false })
     setDetailsPlanId(null)
     setView('home')
     if (message) say(message)
@@ -132,6 +143,7 @@ export function useSaveFlow({
         .filter(Boolean)
         .join(' · '),
       image: screenshotThumbnail || detailsPlan.image,
+      savedOffline: false,
     }
     const plan = { ...detailsPlan, ...details }
     // Only if the chosen time clashes with what the details say: offer the best fitting time.
@@ -170,6 +182,8 @@ export function useSaveFlow({
   }
 
   return {
+    readNow,
+    readingLater,
     reelUrl,
     setReelUrl,
     detailsPlan,
