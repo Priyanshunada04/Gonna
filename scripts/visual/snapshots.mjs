@@ -9,8 +9,8 @@
 //
 // `pnpm test:visual` captures into test-results/visual/current and compares with
 // docs/visual/phase-3. Deterministic on purpose: the demo clock is fixed (Sun, Nov 15, 7 AM),
-// the two APIs are mocked, the seed photos and the Google Fonts come from
-// scripts/visual/fixtures instead of the internet, Chrome rasterises text with fixed flags,
+// the two APIs are mocked, the seed photos and fonts are the app's own
+// (public/demo, public/fonts), nothing may reach the internet, Chrome rasterises text with fixed flags,
 // motion is reduced, and each capture waits for every font and image.
 //
 // Env: E2E_BASE_URL (default http://localhost:3000), CHROME_PATH (default: installed Chrome).

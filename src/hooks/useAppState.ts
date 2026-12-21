@@ -6,6 +6,7 @@ import { useClock } from '@/hooks/useClock'
 import { useCommitments } from '@/hooks/useCommitments'
 import { useDemoControls } from '@/hooks/useDemoControls'
 import { useEntryRoute } from '@/hooks/useEntryRoute'
+import { useHomeScreenTip } from '@/hooks/useHomeScreenTip'
 import { useKeepFieldInView } from '@/hooks/useKeepFieldInView'
 import { useMode } from '@/hooks/useMode'
 import { usePlans } from '@/hooks/usePlans'
@@ -80,6 +81,15 @@ export function useAppState({ initialView = 'home', sharedReelUrl, planId }: App
     closeToast,
   })
   const frame = useRef<HTMLDivElement>(null)
+  // The privacy note: where its back button returns to, and the section it opens at.
+  const [privacyFrom, setPrivacyFrom] = useState<View>('settings')
+  const [privacySection, setPrivacySection] = useState<'storage' | undefined>()
+  const openPrivacy = (section?: 'storage') => {
+    setPrivacyFrom(view)
+    setPrivacySection(section)
+    setView('privacy')
+  }
+  const { showTip, dismissTip } = useHomeScreenTip(plans.length)
 
   useEntryRoute({ initialView, view, setView, plans, loaded, planId })
   useKeepFieldInView(frame)
@@ -143,6 +153,11 @@ export function useAppState({ initialView = 'home', sharedReelUrl, planId }: App
   }
 
   return {
+    privacyFrom,
+    privacySection,
+    openPrivacy,
+    showTip,
+    dismissTip,
     mode,
     firstRunDone,
     enterDemo,

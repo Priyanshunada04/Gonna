@@ -17,6 +17,7 @@ export function SettingsScreen({
   onTryDemo,
   onDeleteAll,
   onResetDemo,
+  onPrivacy,
 }: {
   onBack: () => void
   onWeek: () => void
@@ -25,6 +26,7 @@ export function SettingsScreen({
   onDeleteAll?: () => void
   // Demo mode only.
   onResetDemo?: () => void
+  onPrivacy: () => void
 }) {
   const { mode } = useMode()
   const { settings, changeSettings } = useSettings()
@@ -92,6 +94,12 @@ export function SettingsScreen({
               ? 'On: when you add a screenshot, the AI reads the name, area, hours and cost for you to check.'
               : 'Off: you type the details yourself, and no screenshot is sent.'}
           </p>
+        </div>
+        <div className="settings-group">
+          <button type="button" className="outline-btn" onClick={onPrivacy}>
+            Privacy
+          </button>
+          <p className="field-help">What goes to the AI, what’s kept, and where.</p>
         </div>
         {onTryDemo && (
           <div className="settings-group">

@@ -16,6 +16,7 @@ import { QuickSaveScreen } from '@/components/screens/QuickSaveScreen'
 import { RescheduleScreen } from '@/components/screens/RescheduleScreen'
 import { SaveScreen } from '@/components/screens/SaveScreen'
 import { ScreenshotScreen } from '@/components/screens/ScreenshotScreen'
+import { PrivacyScreen } from '@/components/screens/PrivacyScreen'
 import { SettingsScreen } from '@/components/screens/SettingsScreen'
 import { StillWantScreen } from '@/components/screens/StillWantScreen'
 import { type AppState } from '@/hooks/useAppState'
@@ -71,6 +72,11 @@ export function AppViews({ app }: { app: AppState }) {
     exitDemo,
     typeDetails,
     typingDetails,
+    privacyFrom,
+    privacySection,
+    openPrivacy,
+    showTip,
+    dismissTip,
   } = app
   switch (view) {
     case 'first-run':
@@ -97,6 +103,15 @@ export function AppViews({ app }: { app: AppState }) {
           onTryDemo={mode === 'real' ? enterDemo : undefined}
           onDeleteAll={mode === 'real' ? deleteAllData : undefined}
           onResetDemo={mode === 'demo' ? resetDemo : undefined}
+          onPrivacy={() => openPrivacy()}
+        />
+      )
+    case 'privacy':
+      return (
+        <PrivacyScreen
+          onBack={() => setView(privacyFrom === 'privacy' ? 'home' : privacyFrom)}
+          onWeek={openWeek}
+          section={privacySection}
         />
       )
     case 'install-shortcut':
@@ -186,6 +201,7 @@ export function AppViews({ app }: { app: AppState }) {
           plan={detailsPlan}
           onWeek={openWeek}
           onAnalyzed={onAnalyzed}
+          onPrivacy={() => openPrivacy()}
         />
       )
     case 'confirm':
@@ -256,6 +272,17 @@ export function AppViews({ app }: { app: AppState }) {
       onDismissCalendarUpdate={() => calendarUpdate && dismissCalendarUpdate(calendarUpdate)}
       onInstallShortcut={() => setView('install-shortcut')}
       onSettings={() => setView('settings')}
+      homeScreenTip={
+        showTip
+          ? {
+              onMore: () => {
+                dismissTip()
+                openPrivacy('storage')
+              },
+              onDismiss: dismissTip,
+            }
+          : undefined
+      }
     />
   )
 }

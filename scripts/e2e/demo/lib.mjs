@@ -61,7 +61,7 @@ export const statLine = (page) => text(page, '.stat-line')
 export const toastText = async (page) =>
   (await page.locator('.toast > span').count()) ? text(page, '.toast > span') : ''
 // Every picture is a screenshot thumbnail or one of the seed plans' photos.
-export const seedPhotos = ['photo-1784588546615', 'photo-1704243439933']
+export const seedPhotos = ['/demo/museum.jpg', '/demo/trail.jpg']
 export const onlyOwnPictures = (page) =>
   page.evaluate(
     (allowed) =>

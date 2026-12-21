@@ -11,13 +11,8 @@ import {
 import { placeholderTitle } from '@/lib/ics'
 import { myWeekCommitments } from '@/lib/my-week'
 import { describeReelLink, parseReelLink } from '@/lib/reel-link'
+import { museumImage, trailImage } from '@/lib/seed-images'
 import { type CheckInLead } from '@/lib/settings'
-
-export const museumImage =
-  'https://images.unsplash.com/photo-1784588546615-23063accd909?crop=entropy&cs=tinysrgb&fit=crop&fm=jpg&q=82&w=500'
-
-export const trailImage =
-  'https://images.unsplash.com/photo-1704243439933-df9281fb0e80?crop=entropy&cs=tinysrgb&fit=crop&fm=jpg&q=82&w=500'
 
 export type Commitment = {
   id: string
@@ -84,6 +79,7 @@ export type View =
   | 'plan-missing'
   | 'install-shortcut'
   | 'settings'
+  | 'privacy'
 
 // The seed week is a made-up student's week (src/lib/my-week.ts), shared with the tests.
 export const seedCommitments: Commitment[] = myWeekCommitments.map(({ type, ...item }, index) => ({
@@ -121,18 +117,9 @@ export const seedPlans: Plan[] = [
   },
 ]
 
+export { migratePlans, museumImage, seedImages, trailImage } from '@/lib/seed-images'
+
 export const seedNow = '2026-11-15T07:00'
-
-// A plan's picture is its own screenshot thumbnail (a data: URL) or a seed plan's photo.
-// Plans saved before thumbnails existed carry a stock photo instead; show the link icon.
-export const seedImages = new Set([museumImage, trailImage])
-
-export const migratePlans = (plans: Plan[]) =>
-  plans.map((plan) =>
-    !plan.image || plan.image.startsWith('data:image/') || seedImages.has(plan.image)
-      ? plan
-      : { ...plan, image: '' },
-  )
 
 export const parseLocal = (value: string) => new Date(`${value}:00`)
 

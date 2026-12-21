@@ -48,6 +48,8 @@ export function clientIp(headers: Headers): string {
 type Bucket = { count: number; resetAt: number }
 
 // A fixed window per IP: the first request starts an hour, and the count resets after it.
+// An IP is kept only while its hour runs: every request first forgets the ones whose hour is
+// over, so no address stays in memory longer than an hour (the privacy note says so).
 //
 // Best effort only: the counts live in this function instance's memory. On Vercel's
 // serverless functions each instance keeps its own counts, and an instance can be recycled
@@ -59,11 +61,9 @@ export function createRateLimiter({ max, windowMs } = rateLimit) {
   return {
     // `retryAfter` is in whole seconds, only when the request is refused.
     take(key: string, now = Date.now()): { ok: true } | { ok: false; retryAfter: number } {
-      if (buckets.size > 10_000) {
-        for (const [ip, bucket] of buckets) if (bucket.resetAt <= now) buckets.delete(ip)
-      }
+      for (const [ip, bucket] of buckets) if (bucket.resetAt <= now) buckets.delete(ip)
       let bucket = buckets.get(key)
-      if (!bucket || bucket.resetAt <= now) {
+      if (!bucket) {
         bucket = { count: 0, resetAt: now + windowMs }
         buckets.set(key, bucket)
       }
@@ -73,6 +73,8 @@ export function createRateLimiter({ max, windowMs } = rateLimit) {
       bucket.count++
       return { ok: true }
     },
+    // How many IPs are held right now (for the tests).
+    size: () => buckets.size,
   }
 }
 

@@ -1,6 +1,7 @@
 import { monthStats } from '@/lib/outcomes'
 import { CalendarUpdateCard } from '@/components/ui/CalendarUpdateCard'
 import { DueBanner } from '@/components/ui/DueBanner'
+import { HomeScreenTip } from '@/components/ui/HomeScreenTip'
 import { Header } from '@/components/ui/Header'
 import { PlanRow } from '@/components/ui/PlanRow'
 import { PrimaryButton } from '@/components/ui/PrimaryButton'
@@ -22,6 +23,7 @@ export function HomeScreen({
   onDismissCalendarUpdate,
   onInstallShortcut,
   onSettings,
+  homeScreenTip,
 }: {
   plans: Plan[]
   openPlan: (id: string) => void
@@ -39,6 +41,8 @@ export function HomeScreen({
   // Shown only once the Shortcut's iCloud link is set (src/lib/shortcut.ts).
   onInstallShortcut?: () => void
   onSettings: () => void
+  // iPhone Safari, once, after the first plan (useHomeScreenTip).
+  homeScreenTip?: { onMore: () => void; onDismiss: () => void }
 }) {
   const { now } = useClock()
   const planned = plans.filter((plan) => plan.outcome === 'planned')
@@ -67,6 +71,7 @@ export function HomeScreen({
             onDismiss={() => onDismissBanner?.()}
           />
         )}
+        {homeScreenTip && <HomeScreenTip {...homeScreenTip} />}
         {calendarUpdate && (
           <CalendarUpdateCard
             plan={calendarUpdate}

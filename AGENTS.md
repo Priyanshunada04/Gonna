@@ -47,7 +47,8 @@ Working rules:
 - `src/lib/plans.ts` – the Plan and Commitment types, seed plans and week, formatting
   helpers, `findDuePlan`, `nextWeekWhen`. `src/lib/reel-extraction.ts`,
   `src/lib/screenshot.ts` (browser-side resize and thumbnail), `src/lib/week.ts`.
-- `src/app/(frontend)/styles.css` – the CSS entry: Google Fonts, `@import 'tailwindcss'`,
+- `src/app/(frontend)/styles.css` – the CSS entry: `src/styles/fonts.css` (Archivo and Inter
+  from `public/fonts/`, OFL), `@import 'tailwindcss'`,
   then `src/styles/tokens.css` and the parts in `src/styles/` in cascade order (base, voice,
   home, save, confirm, moment, my-week, demo-clock, settings, layout, controls, a11y). Keep that
   order; add new rules to the part they belong to.
@@ -159,7 +160,10 @@ Real mode only; the demo has no calendar (its dates are past and its data stays 
   Home shows "[Plan] moved to [time]" with "Add the new time" and "Not now"
   (`findCalendarUpdate`, `calendarDismissedFor`), and the moment card offers "Add the new
   time to my calendar". Both say "If your calendar still shows the old time, delete that
-  one." (macOS Calendar replaces the event in place: same UID, higher SEQUENCE.)
+  one." macOS Calendar and iPhone Calendar (tested on production, Safari: the Calendar sheet
+  opens, the event saves, and after "Next week" + "Add the new time" it updates the same
+  event) replace it in place: same UID, higher SEQUENCE. No `/api/ics` is needed; the line
+  stays for other calendar apps.
 - **`/plan/<id>`** opens real mode (leaving the demo), skips the first run, waits until the
   plans are read, then shows the plan's moment card, or "This plan isn't on this phone."
   (`PlanMissingScreen`) with "Go to Home". Plans stay on the device and browser they were
@@ -320,6 +324,22 @@ paid service:
   check Vercel's logs before changing the prompt or the cap. parse-week: 4096 (largest
   measured 1,089 for a 330-character week, Dec 1, 2026, after the prompt change; raised
   for long weeks of up to 2,000 characters). analyze-reel: still 16000, not measured yet.
+- **Safe logs:** a failure is logged by `failureReason()` (`src/lib/log-safe.ts`): only its
+  fixed message or the error's name, since a JSON parse error quotes the model's text.
+- **IP purge:** `api-guard.ts` drops an IP's count as soon as its hour is over.
+
+## Privacy
+
+`PrivacyScreen` (Settings → Privacy, and "What's sent and kept" on the screenshot step) is
+the privacy note. Every sentence must stay true: point to the code or a linked page
+(MDN SpeechRecognition, Vercel's Privacy Notice, WebKit's 7-day cap post, Anthropic's
+Commercial Terms and DPA). Change the code and the note together.
+- Nothing is loaded from another site: fonts and seed photos are in `public/`, old stored
+  Unsplash seed URLs are rewritten (`seed-images.ts`). `scripts/e2e/privacy.mjs` fails on
+  any request that isn't to the app.
+- **Home Screen tip** (`HomeScreenTip`, `home-screen.ts`): iPhone Safari only, not already
+  on the Home Screen, real mode, after the first plan; once ("Got it" or "Why?", which opens
+  the note at "What stays on this phone"). Stored in `gonna.real.homeScreenTip`.
 
 ## Commands
 
@@ -332,23 +352,22 @@ Use pnpm (`npx pnpm@10` if it isn't installed).
 - `node scripts/parse-week-live.mjs` – by hand, with `pnpm dev` running and the key set: sends
   the sample week to `/api/parse-week` (a real, billed Claude call) and checks the reply
   against `my-week.ts`. Not part of `pnpm test`.
-- `pnpm test:e2e` – with `pnpm dev` running, four suites in the installed Google Chrome via
+- `pnpm test:e2e` – with `pnpm dev` running, five suites in the installed Google Chrome via
   `playwright-core`: `scripts/e2e/clickthrough.mjs` walks the demo (demo mode, both ways into
   saving a reel, My week, outcomes; its sections are in `scripts/e2e/demo/`, helpers in
   `demo/lib.mjs` and `demo/week-lib.mjs`); `scripts/e2e/real-time.mjs` checks real mode with
   Playwright's clock (first run, demo on and off, old keys, the banner, "Did you make it?"
   catch-up, no past suggestions); `scripts/e2e/calendar.mjs` checks "Add to calendar" (the
   downloaded .ics), moves, `/plan/<id>`, `/save?u=` links and the hidden Shortcut screen;
-  `scripts/e2e/settings.mjs` checks Settings (timing, evening, AI off, delete, the demo's).
-  `/api/analyze-reel` and `/api/parse-week` are mocked, and
-  Unsplash and Google Fonts are served locally (`scripts/e2e/offline.mjs`), so a flaky
-  network can't stall a page load. Screenshots go to `test-results/e2e/` (git-ignored). Env:
+  `scripts/e2e/settings.mjs` checks Settings (timing, evening, AI off, delete, the demo's);
+  `scripts/e2e/privacy.mjs` checks the note, the Home Screen tip and that no request leaves
+  the app. `/api/analyze-reel` and `/api/parse-week` are mocked; `scripts/e2e/offline.mjs`
+  is a backstop for any outside request, so a flaky network can't stall a page load. Screenshots go to `test-results/e2e/` (git-ignored). Env:
   `E2E_BASE_URL`, `CHROME_PATH`, `E2E_SCREENSHOTS`.
 - `pnpm test:visual` – with `pnpm dev` running, captures every view at 390×844: the demo's
   seeded and empty states and eight real-mode views at fixed times
-  (`scripts/visual/snapshots.mjs`: mocked APIs, seed photos from `scripts/visual/fixtures/`,
-  the real Archivo and Inter files from `scripts/visual/fixtures/fonts/` instead of Google
-  (`local-fonts.mjs`), fixed Chrome text flags, any request not to the app or a local fixture
+  (`scripts/visual/snapshots.mjs`: mocked APIs, the app's own photos and fonts, fixed Chrome
+  text flags (`local-fonts.mjs`), any request not to the app or a local fixture
   logged as `OUTSIDE` and failing the run, reduced motion, waits for fonts
   and decoded images; the pixel compare is `compare.mjs`) and compares them pixel by pixel with
   the latest approved set, `docs/visual/phase-3/` (what changed and why:
@@ -359,8 +378,8 @@ Use pnpm (`npx pnpm@10` if it isn't installed).
 ## Rules
 
 - Don't change screens, styles or copy unless asked.
-- `next/image` runs with `images.unoptimized: true`; images are remote Unsplash URLs or
-  `data:` previews. No custom loader.
+- `next/image` runs with `images.unoptimized: true`; images are the app's own files in
+  `public/demo/` or `data:` previews. No custom loader.
 - Vercel caps request bodies at 4.5 MB; keep the browser-side resize in place.
 
 <!-- BEGIN:nextjs-agent-rules -->

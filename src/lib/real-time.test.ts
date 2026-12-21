@@ -155,6 +155,7 @@ describe('storage by mode', () => {
       commitments: 'gonna.real.commitments',
       now: 'gonna.real.now',
       settings: 'gonna.real.settings',
+      homeScreenTip: 'gonna.real.homeScreenTip',
     })
     assert.equal(storageKeys('demo').plans, 'gonna.demo.plans')
   })

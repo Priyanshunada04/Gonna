@@ -15,10 +15,13 @@ export function ScreenshotScreen({
   plan,
   onAnalyzed,
   onWeek,
+  onPrivacy,
 }: {
   navigate: (view: View) => void
   plan: Plan
   onWeek: () => void
+  // The privacy note: what's sent and kept.
+  onPrivacy: () => void
   onAnalyzed: (result: ReelExtraction, failed: boolean, preview: string, thumbnail: string) => void
 }) {
   const [screenshot, setScreenshot] = useState<File | null>(null)
@@ -64,6 +67,9 @@ export function ScreenshotScreen({
           <p className="intro">
             Add a screenshot of the reel. You’ll check everything before it’s added.
           </p>
+          <button type="button" className="text-link privacy-link" onClick={onPrivacy}>
+            What’s sent and kept
+          </button>
         </div>
         <div className="field-group">
           <label>Reel link</label>

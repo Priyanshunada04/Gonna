@@ -17,6 +17,8 @@ export const storageKeys = (mode: Mode) => ({
   commitments: `gonna.${mode}.commitments`,
   now: `gonna.${mode}.now`,
   settings: `gonna.${mode}.settings`,
+  // Real mode: Home's "Add Gonna to your Home Screen" tip was dismissed.
+  homeScreenTip: `gonna.${mode}.homeScreenTip`,
 })
 
 // Before real mode existed, everything was demo data under these keys.
