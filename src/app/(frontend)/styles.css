@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap');
+@import '../../styles/fonts.css';
 @import 'tailwindcss';
 @import '../../styles/tokens.css';
 
@@ -10,6 +10,7 @@
 @import '../../styles/moment.css';
 @import '../../styles/my-week.css';
 @import '../../styles/demo-clock.css';
+@import '../../styles/settings.css';
 @import '../../styles/layout.css';
 @import '../../styles/controls.css';
 @import '../../styles/a11y.css';

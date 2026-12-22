@@ -7,6 +7,7 @@ import {
   partOfDay,
   type Plan,
   planFreeUntil,
+  planLabel,
   savedDayLabel,
   type View,
 } from '@/lib/plans'
@@ -50,7 +51,7 @@ export function LockScreen({
             <span>now</span>
           </div>
           <h2>
-            {plan.title}
+            {planLabel(plan)}
             {plan.when && ` this ${partOfDay(plan.when)}`}?
           </h2>
           <p>{body}</p>

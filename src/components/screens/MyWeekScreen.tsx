@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
 import { datePart } from '@/lib/free-time'
 import {
   applyWeekReply,
@@ -14,7 +14,9 @@ import { PrimaryButton } from '@/components/ui/PrimaryButton'
 import { StatusBar } from '@/components/ui/StatusBar'
 import { WeekClashCard, type WeekClashView } from '@/components/ui/WeekClashCard'
 import { WeekGrid } from '@/components/ui/WeekGrid'
+import { useAiRequest } from '@/hooks/useAiRequest'
 import { useSpeechInput } from '@/hooks/useSpeechInput'
+import { type AiFailure, offlineMessage, weekFailureMessage } from '@/lib/ai-failure'
 import { type Commitment, parseLocal, newId } from '@/lib/plans'
 import {
   describeCommitment,
@@ -37,6 +39,7 @@ export function MyWeekScreen({
   onMoveClash,
   onKeepClash,
   onBack,
+  onboarding,
 }: {
   commitments: Commitment[]
   // "Looks right" on what parse-week heard.
@@ -47,12 +50,15 @@ export function MyWeekScreen({
   onMoveClash: () => void
   onKeepClash: () => void
   onBack: () => void
+  // Step 2 of the first run: its OnboardingBar, over the week.
+  onboarding?: ReactNode
 }) {
   const { now } = useClock()
   const today = datePart(now)
   const [text, setText] = useState('')
-  const [reading, setReading] = useState(false)
-  const [failed, setFailed] = useState(false)
+  // The week read: offline, 45 s timeout, "slow" after 15 s (useAiRequest).
+  const { online, reading, slow, send } = useAiRequest()
+  const [failure, setFailure] = useState<AiFailure | null>(null)
   // "or type it instead" was tapped.
   const [typing, setTyping] = useState(false)
   const [draft, setDraft] = useState<WeekDraft | null>(null)
@@ -80,13 +86,15 @@ export function MyWeekScreen({
       : 'Tap to talk'
   const readHint = reading
     ? ''
-    : speech.listening
-      ? 'Tap stop to check what I heard first.'
-      : !text.trim()
-        ? voice
-          ? 'Say or type your week first.'
-          : 'Type your week first.'
-        : ''
+    : !online
+      ? offlineMessage
+      : speech.listening
+        ? 'Tap stop to check what I heard first.'
+        : !text.trim()
+          ? voice
+            ? 'Say or type your week first.'
+            : 'Type your week first.'
+          : ''
 
   const typeInstead = () => {
     setTyping(true)
@@ -107,25 +115,18 @@ export function MyWeekScreen({
   const read = async () => {
     const request = { text: text.trim(), today, current: commitments.map(toWeekItem) }
     if (!request.text || reading || speech.listening) return
-    setReading(true)
-    setFailed(false)
-    try {
-      const response = await fetch(parseWeekURL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(request),
-      })
-      if (!response.ok) throw new Error(`Week parsing failed with status ${response.status}`)
-      // The server has checked it; checking again keeps a malformed reply off the screen.
-      const reply = checkWeekReply(await response.json(), request)
-      if (!reply) throw new Error('Week parsing returned an invalid reply')
-      setDraft({ reply, base: request.current, idPrefix: newId('week') })
-      setAnswerIndex(null)
-    } catch {
-      setFailed(true)
-    } finally {
-      setReading(false)
-    }
+    setFailure(null)
+    const sent = await send(parseWeekURL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(request),
+    })
+    if ('failure' in sent) return setFailure(sent.failure)
+    // The server has checked it; checking again keeps a malformed reply off the screen.
+    const reply = checkWeekReply(await sent.response.json().catch(() => null), request)
+    if (!reply) return setFailure({ kind: 'down' })
+    setDraft({ reply, base: request.current, idPrefix: newId('week') })
+    setAnswerIndex(null)
   }
 
   if (draft) {
@@ -233,6 +234,7 @@ export function MyWeekScreen({
       <StatusBar />
       <Header title="My week" onBack={onBack} />
       <main className="content my-week-content">
+        {onboarding}
         {clash && <WeekClashCard clash={clash} onMove={onMoveClash} onKeep={onKeepClash} />}
         <div className="week-intro">
           <span className="step-label">YOUR USUAL RHYTHM</span>
@@ -308,7 +310,7 @@ export function MyWeekScreen({
                 value={text}
                 onChange={(event) => {
                   setText(event.target.value)
-                  setFailed(false)
+                  setFailure(null)
                 }}
                 aria-describedby="week-hint week-text-note"
                 readOnly={reading}
@@ -321,14 +323,20 @@ export function MyWeekScreen({
             </button>
           )}
           <small id="week-text-note" className="field-note" aria-live="polite">
-            {failed ? 'Couldn’t read that. Try again, or change your week below.' : ''}
+            {failure ? weekFailureMessage(failure) : ''}
           </small>
           <div className="action-stack">
             <PrimaryButton
-              disabled={!text.trim() || reading || speech.listening}
+              disabled={!text.trim() || reading || speech.listening || !online}
               describedBy={readHint ? 'read-hint' : undefined}
             >
-              {reading ? 'Reading your week…' : 'Read my week'}
+              {slow
+                ? 'Taking longer than usual…'
+                : reading
+                  ? 'Reading your week…'
+                  : failure?.kind === 'down'
+                    ? 'Try again'
+                    : 'Read my week'}
             </PrimaryButton>
             {readHint && (
               <p className="button-hint" id="read-hint">

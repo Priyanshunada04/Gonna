@@ -3,10 +3,10 @@
 // check-ins.test.ts. The demo keeps its own triggers (findDuePlan, findCheckInPlan).
 
 import { addMinutes, datePart } from './free-time.ts'
-import { checkInMinutes } from './outcomes.ts'
+import { defaultSettings } from './settings.ts'
 
-// The banner shows from 30 minutes before a plan until 30 minutes after it starts.
-export const bannerLeadMinutes = 30
+// The banner shows from the check-in (Settings; 30 minutes before, unless changed) until 30
+// minutes after the plan starts.
 export const bannerTrailMinutes = 30
 // "Did you make it?" catches up on missed evenings only for plans from the last 7 days.
 // Older unanswered plans stay on Home without a question.
@@ -24,30 +24,41 @@ export type CheckInPlan = {
 
 type Timed<P> = P & { when: string }
 
-// The plan whose banner Home shows: planned, not dismissed at this time, from 30 minutes
-// before its start until 30 minutes after. The soonest one if several.
-export function findBannerPlan<P extends CheckInPlan>(plans: P[], now: string) {
+// The plan whose banner Home shows: planned, not dismissed at this time, from `lead`
+// minutes before its start until 30 minutes after. The soonest one if several; none when
+// check-ins are off.
+export function findBannerPlan<P extends CheckInPlan>(
+  plans: P[],
+  now: string,
+  lead: number | null = defaultSettings.checkInLead,
+) {
+  if (lead === null) return undefined
   return plans
     .filter(
       (plan): plan is Timed<P> =>
         plan.outcome === 'planned' &&
         !!plan.when &&
         plan.bannerDismissedFor !== plan.when &&
-        addMinutes(plan.when, -bannerLeadMinutes) <= now &&
+        addMinutes(plan.when, -lead) <= now &&
         now < addMinutes(plan.when, bannerTrailMinutes),
     )
     .sort((a, b) => a.when.localeCompare(b.when))[0]
 }
 
-// When "Did you make it?" is due for a plan: 8 PM on its day, or its own time if later.
-export function checkInDue(when: string) {
-  const eightPm = `${datePart(when)}T${String(checkInMinutes / 60).padStart(2, '0')}:00`
-  return when > eightPm ? when : eightPm
+// When "Did you make it?" is due for a plan: the evening check-in time
+// (Settings; 8 PM unless changed) on its day, or its own time if later.
+export function checkInDue(when: string, eveningHour = defaultSettings.eveningHour) {
+  const evening = `${datePart(when)}T${String(eveningHour).padStart(2, '0')}:00`
+  return when > evening ? when : evening
 }
 
 // The plan to ask "Did you make it?" about now: planned, never asked, its check-in due, and
 // planned within the last 7 days. Oldest first, so missed evenings come up in order.
-export function findCatchUpCheckIn<P extends CheckInPlan>(plans: P[], now: string) {
+export function findCatchUpCheckIn<P extends CheckInPlan>(
+  plans: P[],
+  now: string,
+  eveningHour = defaultSettings.eveningHour,
+) {
   const oldest = addMinutes(now, -catchUpDays * 24 * 60)
   return plans
     .filter(
@@ -56,7 +67,7 @@ export function findCatchUpCheckIn<P extends CheckInPlan>(plans: P[], now: strin
         !!plan.when &&
         !plan.checkInAskedAt &&
         plan.when >= oldest &&
-        checkInDue(plan.when) <= now,
+        checkInDue(plan.when, eveningHour) <= now,
     )
     .sort((a, b) => a.when.localeCompare(b.when))[0]
 }

@@ -1,8 +1,10 @@
 import { CalendarButton } from '@/components/ui/CalendarButton'
-import { formatPlanTime, type Plan } from '@/lib/plans'
+import { calendarChange } from '@/lib/calendar'
+import { formatPlanTime, type Plan, planLabel } from '@/lib/plans'
 
-// Real mode, on Home: a plan that was added to the calendar has moved since. Offers the new
-// time as a new calendar file, and says plainly that the old event stays until deleted.
+// Real mode, on Home: a plan that was added to the calendar has moved or got a new name
+// since. Offers a new calendar file (same UID, higher SEQUENCE), and says plainly that the
+// old event stays until deleted in apps that don't update it.
 export function CalendarUpdateCard({
   plan,
   onAdd,
@@ -12,14 +14,19 @@ export function CalendarUpdateCard({
   onAdd: () => void
   onDismiss: () => void
 }) {
+  const moved = calendarChange(plan) !== 'renamed'
   return (
     <section className="calendar-update" aria-labelledby="calendar-update-title">
       <h2 id="calendar-update-title">
-        {plan.title} moved to {formatPlanTime(plan.when)}
+        {moved
+          ? `${planLabel(plan)} moved to ${formatPlanTime(plan.when)}`
+          : `${planLabel(plan)} has a new name`}
       </h2>
-      <p>If your calendar still shows the old time, delete that one.</p>
+      <p>{`If your calendar still shows the old ${moved ? 'time' : 'name'}, delete that one.`}</p>
       <div className="calendar-update-actions">
-        <CalendarButton onClick={onAdd}>Add the new time</CalendarButton>
+        <CalendarButton onClick={onAdd}>
+          {moved ? 'Add the new time' : 'Update the calendar event'}
+        </CalendarButton>
         <button type="button" className="text-link" onClick={onDismiss}>
           Not now
         </button>

@@ -84,6 +84,17 @@ describe('createRateLimiter', () => {
     assert.deepEqual(limiter.take('a', start + 60_000), { ok: true })
   })
 
+  test('an IP is forgotten once its hour is over', () => {
+    const limiter = createRateLimiter({ max: 3, windowMs: 60_000 })
+    limiter.take('1.1.1.1', 0)
+    limiter.take('2.2.2.2', 30_000)
+    assert.equal(limiter.size(), 2)
+    limiter.take('3.3.3.3', 60_000)
+    assert.equal(limiter.size(), 2, 'the first IP is gone as soon as its window ends')
+    limiter.take('3.3.3.3', 120_000)
+    assert.equal(limiter.size(), 1)
+  })
+
   test('the default is 60 an hour', () => {
     assert.deepEqual(rateLimit, { max: 60, windowMs: 3_600_000 })
     const limiter = createRateLimiter()

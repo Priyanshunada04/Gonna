@@ -94,6 +94,8 @@ async function reopenAt(page, local) {
   )
   check('the week starts empty', (await count(page, '.commitment-row')) === 0)
   await page.getByRole('button', { name: 'Go back' }).click()
+  check('back to step 1', (await count(page, '.first-run-content')) === 1)
+  await page.getByRole('button', { name: 'Skip setup' }).click()
   check('greeting without a name', (await text(page, '.home-title h1')) === 'Good morning.')
   check(
     'no seed plans',
@@ -211,7 +213,7 @@ async function reopenAt(page, local) {
     'says when it starts',
     (await text(page, '.due-banner .today-top')).includes('Starts in 20 min'),
   )
-  check('names the plan', (await text(page, '.due-banner h2')) === 'Saved reel')
+  check('names the plan', (await text(page, '.due-banner h2')) === 'Instagram reel')
   // Closed and reopened 15 minutes later: still there.
   await reopenAt(page, shift(when, -5))
   check('still there 5 minutes before, after reopening', (await count(page, '.due-banner')) === 1)
@@ -255,7 +257,7 @@ async function reopenAt(page, local) {
   check('Not now: back Home', (await count(page, '.home-title')) === 1)
   await reopenAt(page, shift(`${day}T20:00`, 13 * 60))
   check('asked only once', (await count(page, '.checkin-copy')) === 0)
-  check('the plan stays on Home', (await count(page, '.plan-row:has-text("Saved reel")')) === 1)
+  check('the plan stays on Home', (await count(page, '.plan-row:has-text("Instagram reel")')) === 1)
   check('no page errors', errors.length === 0, errors.join(' | '))
   await context.close()
 
@@ -284,7 +286,7 @@ async function reopenAt(page, local) {
   const oldWhen = await savePlan(old.page)
   await reopenAt(old.page, shift(oldWhen, 8 * 24 * 60))
   check('older than 7 days: no question', (await count(old.page, '.checkin-copy')) === 0)
-  check('still on Home', (await count(old.page, '.plan-row:has-text("Saved reel")')) === 1)
+  check('still on Home', (await count(old.page, '.plan-row:has-text("Instagram reel")')) === 1)
   check('no page errors', old.errors.length === 0, old.errors.join(' | '))
   await old.context.close()
 }

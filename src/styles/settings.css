@@ -1,0 +1,203 @@
+/* ---------- Settings: from Home's gear ---------- */
+
+/* Home's header: Settings (a 44px icon button) next to My week. */
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.settings-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.settings-group legend,
+.settings-label {
+  padding: 0;
+  margin-bottom: var(--space-1);
+  font-size: var(--font-size-md);
+  font-weight: 700;
+}
+.settings-group .field-help {
+  margin: 0;
+}
+
+/* 15 / 30 / 60 min / Off: one row of radio buttons that look like pills. */
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-2);
+}
+.segmented label {
+  min-height: var(--tap-target);
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+.segmented label.is-selected {
+  border-color: var(--color-border-active);
+  background: var(--color-surface-inverse);
+  color: var(--color-text-inverse);
+}
+.segmented input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.segmented label:has(input:focus-visible) {
+  outline: 3px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.settings-select {
+  min-height: var(--tap-target);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-field);
+  background: var(--color-field);
+  color: var(--color-text);
+  font-size: var(--font-size-md);
+}
+
+/* AI reading on/off: the label and a switch on one row. */
+.settings-switch {
+  min-height: var(--tap-target);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  cursor: pointer;
+}
+.settings-switch .settings-label {
+  margin: 0;
+}
+.settings-switch input {
+  appearance: none;
+  flex: 0 0 auto;
+  width: 52px;
+  height: 32px;
+  margin: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-disabled-surface);
+  position: relative;
+  cursor: pointer;
+}
+.settings-switch input::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-round);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-floating);
+}
+.settings-switch input:checked {
+  border-color: var(--color-border-active);
+  background: var(--color-surface-inverse);
+}
+.settings-switch input:checked::after {
+  left: 23px;
+}
+
+/* "Delete all my data" and "Reset demo data". */
+.outline-btn.danger {
+  color: var(--color-danger-text);
+}
+
+/* The in-app "Delete all my data?" sheet. */
+.confirm-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.confirm-sheet h2 {
+  font-size: var(--font-size-xl);
+}
+#confirm-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+}
+
+/* ---------- Privacy note ---------- */
+.privacy-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.privacy-content section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.privacy-content h2 {
+  font-size: var(--font-size-lg);
+  scroll-margin-top: var(--space-4);
+}
+.privacy-content ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding-left: var(--space-5);
+  list-style: disc;
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+.privacy-content a {
+  color: var(--color-text);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.privacy-short {
+  padding: var(--space-4);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface-subtle);
+}
+.privacy-short ul {
+  font-size: var(--font-size-md);
+  font-weight: 600;
+}
+
+/* Home's one-time "Add Gonna to your Home Screen" tip (iPhone Safari only). */
+.home-tip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4) var(--space-4) var(--space-1);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface-subtle);
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+}
+.home-tip-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+/* "What's sent and kept" under the screenshot step's intro. */
+.privacy-link {
+  margin: var(--space-1) 0 0 calc(-1 * var(--space-3));
+}

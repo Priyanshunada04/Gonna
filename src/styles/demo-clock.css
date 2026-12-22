@@ -71,11 +71,6 @@
   color: var(--color-text);
   font-size: var(--font-size-md);
 }
-.reset-demo {
-  width: 100%;
-  margin-top: var(--space-2);
-  color: var(--color-danger-text);
-}
 .desktop-note {
   position: fixed;
   bottom: 18px;

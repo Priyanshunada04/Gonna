@@ -17,7 +17,9 @@ export function ConfirmScreen({
   navigate,
   extraction,
   analysisFailed,
+  typing = false,
   screenshotPreview,
+  noun = 'reel',
   onWeek,
 }: {
   onWeek: () => void
@@ -25,7 +27,11 @@ export function ConfirmScreen({
   navigate: (view: View) => void
   extraction: ReelExtraction
   analysisFailed: boolean
+  // AI reading off (Settings): typed from scratch; nothing was read.
+  typing?: boolean
   screenshotPreview: string
+  // What was saved: a reel, or another link (which Gonna can't read).
+  noun?: 'reel' | 'link'
 }) {
   const [values, setValues] = useState<EditableExtraction>(
     Object.fromEntries(
@@ -36,6 +42,8 @@ export function ConfirmScreen({
       }),
     ) as EditableExtraction,
   )
+  // Typed from scratch: AI reading is off, or "Name it myself" after a read that failed.
+  const typed = typing || analysisFailed
   const labels: Record<ExtractedKey, string> = {
     name: 'Name',
     type: 'Type',
@@ -47,13 +55,12 @@ export function ConfirmScreen({
   return (
     <div className="screen">
       <StatusBar />
-      <Header title="Check the details" onBack={() => navigate('add-screenshot')} onWeek={onWeek} />
+      <Header
+        title={typed ? 'Add details' : 'Check the details'}
+        onBack={() => navigate(typing ? 'details' : 'add-screenshot')}
+        onWeek={onWeek}
+      />
       <main className="content confirm-content">
-        {analysisFailed && (
-          <div className="analysis-error" role="alert">
-            I couldn&apos;t read this one. Fill in the name and save anyway.
-          </div>
-        )}
         <div className="reel-preview">
           {screenshotPreview ? (
             <Image
@@ -69,26 +76,31 @@ export function ConfirmScreen({
             </span>
           )}
           <div className="reel-overlay">
-            <span>{values.name || 'YOUR SAVED REEL'}</span>
-            <b>{values.area || 'Add the missing details below'}</b>
+            <span>{values.name || `YOUR SAVED ${noun.toUpperCase()}`}</span>
+            <b>
+              {values.area || (typed ? 'Add what you know below' : 'Add the missing details below')}
+            </b>
           </div>
-          <span className="reel-badge">REEL</span>
+          <span className="reel-badge">{noun.toUpperCase()}</span>
         </div>
         <section className="facts">
           {extractionKeys.map((key) => {
             const found = Boolean(extraction[key].value)
+            const missing = typed ? 'Optional.' : 'Not found. Add it or skip.'
             const lowConfidence = found && extraction[key].confidence < 0.65
+            // No name read (or nothing read): ask "What is it?", with nothing filled in.
+            const label = key === 'name' && !found ? 'What is it?' : labels[key]
             return (
               <label
-                className={`fact-row ${found ? '' : 'missing'} ${lowConfidence ? 'low-confidence' : ''}`}
+                className={`fact-row ${found || typed ? '' : 'missing'} ${lowConfidence ? 'low-confidence' : ''}`}
                 key={key}
               >
-                <span>{labels[key]}</span>
+                <span>{label}</span>
                 <input
                   value={values[key]}
                   onChange={(event) => setValues({ ...values, [key]: event.target.value })}
-                  placeholder={`Add ${labels[key].toLowerCase()}`}
-                  aria-label={labels[key]}
+                  placeholder={label === labels[key] ? `Add ${label.toLowerCase()}` : 'A few words'}
+                  aria-label={label}
                 />
                 {found ? (
                   <small>
@@ -96,7 +108,7 @@ export function ConfirmScreen({
                     Source: “{extraction[key].source}”
                   </small>
                 ) : (
-                  <small>Not found. Add it or skip.</small>
+                  <small>{missing}</small>
                 )}
               </label>
             )

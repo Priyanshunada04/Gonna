@@ -9,6 +9,7 @@ import {
   weekReplySchema,
 } from '@/lib/parse-week'
 import { guardRequest } from '@/lib/api-guard'
+import { failureReason, invalidOutput, missingOutput, unusableStopReason } from '@/lib/log-safe'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -66,19 +67,19 @@ export async function POST(request: Request) {
     )
 
     if (message.stop_reason === 'refusal' || message.stop_reason === 'max_tokens') {
-      throw new Error(`Unusable stop reason: ${message.stop_reason}`)
+      throw new Error(unusableStopReason(message.stop_reason))
     }
 
     const outputText = message.content
       .map((block) => (block.type === 'text' ? block.text : ''))
       .join('')
     if (!outputText) {
-      throw new Error('Missing structured output')
+      throw new Error(missingOutput)
     }
 
     const reply = checkWeekReply(JSON.parse(outputText), week)
     if (!reply) {
-      throw new Error('Invalid structured output')
+      throw new Error(invalidOutput)
     }
 
     return Response.json(reply)
@@ -92,7 +93,7 @@ export async function POST(request: Request) {
       )
     } else {
       console.error(
-        `Week parsing failed before a valid result was returned (${error instanceof Error ? error.message.slice(0, 80) : 'unknown'}).`,
+        `Week parsing failed before a valid result was returned (${failureReason(error)}).`,
       )
     }
     return Response.json({ error: readError }, { status: 502 })

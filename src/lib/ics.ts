@@ -7,6 +7,8 @@
 // that doesn't keeps both, so the app also says to delete the old one if it's still there.
 
 import { planMinutes } from './free-time.ts'
+import { planLabel } from './plan-name.ts'
+import { defaultSettings } from './settings.ts'
 
 export type CalendarPlan = {
   id: string
@@ -17,9 +19,6 @@ export type CalendarPlan = {
   when: string
   calendarSequence?: number
 }
-
-// Minutes before the start that the calendar's alarm fires (the same as the check-in).
-export const alarmMinutes = 30
 
 // "YYYY-MM-DDTHH:MM" on this device's clock → "YYYYMMDDTHHMMSSZ" in UTC.
 export function utcStamp(local: string) {
@@ -71,27 +70,24 @@ export const planLink = (origin: string, id: string) =>
 
 export const calendarUid = (id: string) => `${id}@gonna`
 
-// A plan's title before it has a name (plans.ts uses it as savedPlaceholderTitle).
-export const placeholderTitle = 'Saved reel'
-
-// The event's name, which is what the alarm shows: the plan's name once it has one (the
-// place or activity the AI read from the screenshot, or a name typed in), otherwise what
-// the read did find (type and area), and "Gonna plan" only when it found nothing.
-export function calendarTitle({
-  title,
-  type,
-  area,
-}: Pick<CalendarPlan, 'title' | 'type' | 'area'>) {
-  const name = title.trim()
-  if (name && name !== placeholderTitle) return name
-  const kind = type.trim()
-  const read = [kind && kind[0].toUpperCase() + kind.slice(1), area.trim()].filter(Boolean)
-  return read.join(' · ') || 'Gonna plan'
-}
+// The event's name, which is what the alarm shows: the same name Gonna shows (planLabel):
+// the plan's name once it has one, otherwise what the read found (type and area), otherwise
+// its link ("Instagram reel", "Link from x.com"), and "Gonna plan" only with no link.
+export const calendarTitle = (
+  plan: Pick<CalendarPlan, 'title' | 'type' | 'area'> & {
+    reelUrl?: string
+  },
+) => planLabel(plan)
 
 // The .ics text for one plan. `origin` is the address the plan was saved on (its link only
 // works there, since plans stay on the device); `now` is the DTSTAMP, as a Date.
-export function buildIcs(plan: CalendarPlan, origin: string, now: Date) {
+// The alarm fires `alarm` minutes before, the same as the check-in; null leaves it out.
+export function buildIcs(
+  plan: CalendarPlan,
+  origin: string,
+  now: Date,
+  alarm: number | null = defaultSettings.checkInLead,
+) {
   const start = utcStamp(plan.when)
   const title = escapeText(calendarTitle(plan))
   const notes = [`Reel: ${plan.reelUrl}`, `Plan in Gonna: ${planLink(origin, plan.id)}`]
@@ -111,11 +107,15 @@ export function buildIcs(plan: CalendarPlan, origin: string, now: Date) {
     ...(plan.area.trim() ? [`LOCATION:${escapeText(plan.area.trim())}`] : []),
     `DESCRIPTION:${escapeText(notes.join('\n'))}`,
     `URL:${planLink(origin, plan.id)}`,
-    'BEGIN:VALARM',
-    'ACTION:DISPLAY',
-    `DESCRIPTION:${title}`,
-    `TRIGGER:-PT${alarmMinutes}M`,
-    'END:VALARM',
+    ...(alarm === null
+      ? []
+      : [
+          'BEGIN:VALARM',
+          'ACTION:DISPLAY',
+          `DESCRIPTION:${title}`,
+          `TRIGGER:-PT${alarm}M`,
+          'END:VALARM',
+        ]),
     'END:VEVENT',
     'END:VCALENDAR',
   ]

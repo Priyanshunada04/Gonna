@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { applyPlanChanges } from './calendar.ts'
+import { oldPlaceholderTitle as placeholderTitle } from './plan-name.ts'
 import {
   buildIcs,
   calendarTitle,
@@ -9,7 +10,6 @@ import {
   escapeText,
   foldLine,
   icsFileName,
-  placeholderTitle,
   planLink,
   utcStamp,
   type CalendarPlan,
@@ -129,12 +129,17 @@ describe('the event name (what the alarm shows)', () => {
     assert.equal(calendarTitle({ ...saved, title: 'Sunset hike' }), 'Sunset hike')
   })
 
-  test('what the read did find when it found no name, and "Gonna plan" only for nothing', () => {
+  test('what the read did find when it found no name, else the link, never "Saved reel"', () => {
     assert.equal(calendarTitle({ ...saved, type: 'bakery', area: 'Mission' }), 'Bakery · Mission')
     assert.equal(calendarTitle({ ...saved, area: 'Inner Sunset' }), 'Inner Sunset')
-    assert.equal(calendarTitle(saved), 'Gonna plan')
-    assert.equal(calendarTitle({ ...saved, title: '  ' }), 'Gonna plan')
-    assert.equal(field(buildIcs(saved, origin, stamp), 'SUMMARY'), 'Gonna plan')
+    assert.equal(calendarTitle(saved), 'Instagram reel')
+    assert.equal(calendarTitle({ ...saved, title: '  ' }), 'Instagram reel')
+    assert.equal(
+      calendarTitle({ ...saved, reelUrl: 'https://www.linkedin.com/posts/x' }),
+      'Link from linkedin.com',
+    )
+    assert.equal(calendarTitle({ ...saved, reelUrl: '' }), 'Gonna plan')
+    assert.equal(field(buildIcs(saved, origin, stamp), 'SUMMARY'), 'Instagram reel')
     assert.ok(!buildIcs(saved, origin, stamp).includes(placeholderTitle))
   })
 
@@ -143,10 +148,11 @@ describe('the event name (what the alarm shows)', () => {
     const named = applyPlanChanges(saved, { title: 'Butter & Crumble', area: 'Mission' })
     const moved = applyPlanChanges(named, { when: '2026-12-19T18:00' })
     const again = buildIcs(moved, origin, stamp)
-    assert.equal(field(first, 'SUMMARY'), 'Gonna plan')
+    assert.equal(field(first, 'SUMMARY'), 'Instagram reel')
     assert.equal(field(again, 'UID'), field(first, 'UID'))
     assert.equal(field(first, 'SEQUENCE'), '0')
-    assert.equal(field(again, 'SEQUENCE'), '1')
+    assert.equal(field(buildIcs(named, origin, stamp), 'SEQUENCE'), '1')
+    assert.equal(field(again, 'SEQUENCE'), '2')
     assert.equal(field(again, 'SUMMARY'), 'Butter & Crumble')
     assert.equal(field(again, 'DTSTART'), '20261220T020000Z')
   })

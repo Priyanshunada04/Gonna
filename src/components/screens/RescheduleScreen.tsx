@@ -2,7 +2,7 @@ import { formatShortTime, planMinutes, type Suggestion, type TimeClash } from '@
 import { Header } from '@/components/ui/Header'
 import { PrimaryButton } from '@/components/ui/PrimaryButton'
 import { StatusBar } from '@/components/ui/StatusBar'
-import { formatPlanTime, type Plan } from '@/lib/plans'
+import { formatPlanTime, type Plan, planLabel } from '@/lib/plans'
 
 // "[Name] closes at 12 PM." (or opens at / is best in the morning / needs about 4 hours)
 export function clashHeadline(name: string, clash: TimeClash, type?: string) {
@@ -41,7 +41,7 @@ export function RescheduleScreen({
       <main className="content details-content reschedule-content">
         <div>
           <span className="step-label">ONE THING</span>
-          <h1>{clashHeadline(plan.title, clash, plan.type)}</h1>
+          <h1>{clashHeadline(planLabel(plan), clash, plan.type)}</h1>
           <h2 className="reschedule-question">Move to {suggestion.label}?</h2>
           <p className="intro">
             {formatPlanTime(suggestion.when)} · {suggestion.reason}. You picked{' '}

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { parseReelLink } from '@/lib/reel-link'
 import { Header } from '@/components/ui/Header'
 import { Icon } from '@/components/ui/Icon'
@@ -12,11 +12,14 @@ export function SaveScreen({
   onContinue,
   onBack,
   onWeek,
+  onboarding,
 }: {
   initialLink: string
   onContinue: (reelUrl: string) => void
   onBack: () => void
   onWeek: () => void
+  // Step 3 of the first run: its OnboardingBar, over the link field.
+  onboarding?: ReactNode
 }) {
   const [link, setLink] = useState(initialLink)
   const [pasteFailed, setPasteFailed] = useState(false)
@@ -43,6 +46,7 @@ export function SaveScreen({
       <StatusBar />
       <Header title="Save a reel" onBack={onBack} onWeek={onWeek} />
       <main className="content save-content">
+        {onboarding}
         <div>
           <h1>Turn a save into a plan.</h1>
           <p className="intro">Paste the reel link from Instagram (Share → Copy link).</p>

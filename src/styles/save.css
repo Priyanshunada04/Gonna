@@ -286,21 +286,14 @@
 .detail-option > svg {
   color: var(--color-text-muted);
 }
+/* The Saved step's "What is it?": the question, its field and Save name. */
 .name-form {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-panel);
-  background: var(--color-surface);
 }
-.name-form label {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  font-size: var(--font-size-xs);
-  font-weight: 700;
+.name-form .intro {
+  margin-top: calc(-1 * var(--space-2));
 }
 .name-form input {
   width: 100%;

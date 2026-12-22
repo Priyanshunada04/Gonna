@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import {
+  deleteRealData,
   firstRunKey,
   hasRealData,
   migrateLegacyKeys,
@@ -17,6 +18,10 @@ type ModeState = {
   enterDemo: () => void
   exitDemo: () => void
   finishFirstRun: () => void
+  // "Delete all my data" (real mode): empties real mode and starts again at the first run.
+  deleteAllData: () => void
+  // Goes up each time the app starts afresh (a mode switch or a delete), so it remounts.
+  epoch: number
 }
 
 const ModeContext = createContext<ModeState | null>(null)
@@ -40,6 +45,7 @@ export function ModeProvider({
   forceReal?: boolean
 }) {
   const [state, setState] = useState<{ mode: Mode; firstRunDone: boolean } | null>(null)
+  const [epoch, setEpoch] = useState(0)
 
   useEffect(() => {
     let mode: Mode = 'real'
@@ -73,15 +79,27 @@ export function ModeProvider({
   }
   const value: ModeState = {
     ...state,
+    epoch,
     finishFirstRun,
     enterDemo: () => {
       store(modeKey, 'demo')
       store(firstRunKey, '1')
       setState({ mode: 'demo', firstRunDone: true })
+      setEpoch((count) => count + 1)
     },
     exitDemo: () => {
       store(modeKey, 'real')
       setState((current) => current && { ...current, mode: 'real' })
+      setEpoch((count) => count + 1)
+    },
+    deleteAllData: () => {
+      try {
+        deleteRealData(localStorage)
+      } catch {
+        // Storage blocked: nothing was kept, so there's nothing to delete.
+      }
+      setState({ mode: 'real', firstRunDone: false })
+      setEpoch((count) => count + 1)
     },
   }
   return <ModeContext.Provider value={value}>{children}</ModeContext.Provider>

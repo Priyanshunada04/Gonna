@@ -3,7 +3,7 @@ import { Icon } from '@/components/ui/Icon'
 import { useClock } from '@/hooks/useClock'
 import { minutesUntil } from '@/lib/check-ins'
 import { formatShortTime } from '@/lib/free-time'
-import { planMeta, type Plan } from '@/lib/plans'
+import { planLabel, planMeta, type Plan } from '@/lib/plans'
 
 // Real mode: a plan's moment card as a banner at the top of Home, from 30 minutes before it
 // until 30 minutes after it starts (findBannerPlan). "Not now" hides it for this time.
@@ -37,7 +37,7 @@ export function DueBanner({
         <div className={`today-body${plan.image ? '' : ' no-image'}`}>
           {plan.image && <Image src={plan.image} alt="" width={91} height={105} unoptimized />}
           <div>
-            <h2>{plan.title}</h2>
+            <h2>{planLabel(plan)}</h2>
             <p>{planMeta(plan)}</p>
             {plan.freeUntil && <span>You’re free until {formatShortTime(plan.freeUntil)}</span>}
           </div>

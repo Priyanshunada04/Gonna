@@ -11,7 +11,7 @@ import {
   formatPlanTime,
   newId,
   otherPlans,
-  savedPlaceholderTitle,
+  planLabel,
   type Commitment,
   type Plan,
   type View,
@@ -58,9 +58,13 @@ export function useSaveFlow({
   } | null>(null)
   const [extraction, setExtraction] = useState<ReelExtraction>(emptyExtraction)
   const [analysisFailed, setAnalysisFailed] = useState(false)
+  // AI reading is off (Settings): the details are typed, nothing was read.
+  const [typingDetails, setTypingDetails] = useState(false)
   const [screenshotPreview, setScreenshotPreview] = useState('')
   // Small JPEG of the analyzed screenshot, kept with the plan. '' when none could be made.
   const [screenshotThumbnail, setScreenshotThumbnail] = useState('')
+  // The screenshot step was opened by "Read now" on Home (its back button goes Home).
+  const [readingLater, setReadingLater] = useState(false)
   const detailsPlan = plans.find(({ id }) => id === detailsPlanId)
 
   const onAnalyzed = (
@@ -71,8 +75,19 @@ export function useSaveFlow({
   ) => {
     setExtraction(result)
     setAnalysisFailed(failed)
+    setTypingDetails(false)
     setScreenshotPreview(preview)
     setScreenshotThumbnail(thumbnail)
+  }
+
+  // AI reading off: the same details form, empty, with no screenshot sent.
+  const typeDetails = () => {
+    setExtraction(emptyExtraction())
+    setAnalysisFailed(false)
+    setTypingDetails(true)
+    setScreenshotPreview('')
+    setScreenshotThumbnail('')
+    setView('confirm')
   }
 
   // Decision first: the plan exists as soon as a time is picked. Details are optional.
@@ -80,7 +95,7 @@ export function useSaveFlow({
     if (!reelUrl) return
     const plan: Plan = {
       id: newId('reel'),
-      title: savedPlaceholderTitle,
+      title: '',
       type: '',
       area: '',
       detail: '',
@@ -91,18 +106,27 @@ export function useSaveFlow({
       image: '',
       reelUrl,
       savedAt: now,
+      ...(navigator.onLine ? {} : { savedOffline: true }),
     }
     setPlans([...plans, plan])
     setSelectedPlanId(plan.id)
     setDetailsPlanId(plan.id)
     setReelUrl('')
+    setReadingLater(false)
     setView('details')
+  }
+
+  // "Not read yet · Read now" on Home, for a plan saved offline.
+  const readNow = (id: string) => {
+    setDetailsPlanId(id)
+    setReadingLater(true)
+    setView('add-screenshot')
   }
 
   // The confirmation was shown right after "Save the plan"; the notification waits for the
   // check-in window (see setDemoNow).
   const finishDetails = (changes?: Partial<Plan>, message?: string) => {
-    if (detailsPlan && changes) updatePlan(detailsPlan.id, changes)
+    if (detailsPlan && changes) updatePlan(detailsPlan.id, { ...changes, savedOffline: false })
     setDetailsPlanId(null)
     setView('home')
     if (message) say(message)
@@ -119,6 +143,7 @@ export function useSaveFlow({
         .filter(Boolean)
         .join(' · '),
       image: screenshotThumbnail || detailsPlan.image,
+      savedOffline: false,
     }
     const plan = { ...detailsPlan, ...details }
     // Only if the chosen time clashes with what the details say: offer the best fitting time.
@@ -147,7 +172,7 @@ export function useSaveFlow({
     })
     setReschedule(null)
     setView('home')
-    say(`Moved ${plan?.title ?? 'it'} to ${formatPlanTime(reschedule.suggestion.when)}.`)
+    say(`Moved ${plan ? planLabel(plan) : 'it'} to ${formatPlanTime(reschedule.suggestion.when)}.`)
   }
 
   const resetSaveFlow = () => {
@@ -157,6 +182,8 @@ export function useSaveFlow({
   }
 
   return {
+    readNow,
+    readingLater,
     reelUrl,
     setReelUrl,
     detailsPlan,
@@ -164,8 +191,10 @@ export function useSaveFlow({
     setReschedule,
     extraction,
     analysisFailed,
+    typingDetails,
     screenshotPreview,
     onAnalyzed,
+    typeDetails,
     saveReel,
     finishDetails,
     saveDetails,

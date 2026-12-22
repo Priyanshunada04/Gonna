@@ -8,15 +8,11 @@ import {
   nextWeekTime,
   parseOpenHours,
 } from '@/lib/free-time'
-import { placeholderTitle } from '@/lib/ics'
+import { hasName, linkNoun, planLabel } from '@/lib/plan-name'
 import { myWeekCommitments } from '@/lib/my-week'
-import { describeReelLink, parseReelLink } from '@/lib/reel-link'
-
-export const museumImage =
-  'https://images.unsplash.com/photo-1784588546615-23063accd909?crop=entropy&cs=tinysrgb&fit=crop&fm=jpg&q=82&w=500'
-
-export const trailImage =
-  'https://images.unsplash.com/photo-1704243439933-df9281fb0e80?crop=entropy&cs=tinysrgb&fit=crop&fm=jpg&q=82&w=500'
+import { describeReelLink, fromReelApp, parseReelLink } from '@/lib/reel-link'
+import { museumImage, trailImage } from '@/lib/seed-images'
+import { type CheckInLead } from '@/lib/settings'
 
 export type Commitment = {
   id: string
@@ -46,6 +42,8 @@ export type Plan = {
   image: string
   reelUrl: string
   savedAt: string
+  // Saved while offline and not read or named since: Home offers "Read now" once online.
+  savedOffline?: boolean
   // Time of day ("HH:MM") you're free until, from the free window the plan was saved into.
   freeUntil?: string
   // Opening hours as read from the screenshot ("8 AM–5 PM"), for fitting times.
@@ -58,11 +56,14 @@ export type Plan = {
   // banner got "Not now" (a moved plan shows its banner again).
   checkInAskedAt?: string
   bannerDismissedFor?: string
-  // Real mode, "Add to calendar" (src/lib/calendar.ts): the time last added, the move count
-  // (the event's SEQUENCE) and the time whose "Add the new time" offer got "Not now".
+  // Real mode, "Add to calendar" (src/lib/calendar.ts): the time and SEQUENCE last added,
+  // the change count (moves and new names: the event's SEQUENCE) and the time and SEQUENCE
+  // whose update offer got "Not now".
   calendarAddedFor?: string
+  calendarAddedSequence?: number
   calendarSequence?: number
   calendarDismissedFor?: string
+  calendarDismissedSequence?: number
 }
 
 export type View =
@@ -82,6 +83,8 @@ export type View =
   | 'plan-link'
   | 'plan-missing'
   | 'install-shortcut'
+  | 'settings'
+  | 'privacy'
 
 // The seed week is a made-up student's week (src/lib/my-week.ts), shared with the tests.
 export const seedCommitments: Commitment[] = myWeekCommitments.map(({ type, ...item }, index) => ({
@@ -119,18 +122,9 @@ export const seedPlans: Plan[] = [
   },
 ]
 
+export { migratePlans, museumImage, seedImages, trailImage } from '@/lib/seed-images'
+
 export const seedNow = '2026-11-15T07:00'
-
-// A plan's picture is its own screenshot thumbnail (a data: URL) or a seed plan's photo.
-// Plans saved before thumbnails existed carry a stock photo instead; show the link icon.
-export const seedImages = new Set([museumImage, trailImage])
-
-export const migratePlans = (plans: Plan[]) =>
-  plans.map((plan) =>
-    !plan.image || plan.image.startsWith('data:image/') || seedImages.has(plan.image)
-      ? plan
-      : { ...plan, image: '' },
-  )
 
 export const parseLocal = (value: string) => new Date(`${value}:00`)
 
@@ -150,11 +144,17 @@ export const formatPlanTime = formatPlanDateTime
 // What the "When?" screen saves: a time from the free-time engine, or none (Someday).
 export type WhenChoice = { when: string | null; freeUntil?: string }
 
-export const savedPlaceholderTitle = placeholderTitle
+export { hasName, linkNoun, planLabel }
 
-export const planMeta = (plan: Plan) =>
-  [plan.type, plan.area].filter(Boolean).join(' · ') ||
-  `Reel from ${describeReelLink(plan.reelUrl).host}`
+// The line under a plan's name: what was read; else where it's from ("Reel from
+// instagram.com"); and for a plan known only by its link, the link itself.
+export function planMeta(plan: Plan) {
+  const read = [plan.type, plan.area].filter(Boolean).join(' · ')
+  if (hasName(plan.title) && read) return read
+  const { host, label } = describeReelLink(plan.reelUrl)
+  if (!hasName(plan.title) && !read) return label
+  return `${fromReelApp(plan.reelUrl) ? 'Reel' : 'Link'} from ${host}`
+}
 
 export const reelHref = (plan: Plan) => parseReelLink(plan.reelUrl) ?? undefined
 
@@ -187,18 +187,19 @@ export function savedDayLabel(savedAt: string, now: string) {
   return `on ${new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(date)}`
 }
 
-// Gonna checks in (the lock-screen notification) this many minutes before a plan.
-export const checkInLeadMinutes = 30
-
-// "3:30 PM": when Gonna will check in for a plan, or null if that moment has passed.
-export function checkInTime(when: string, now: string) {
-  const checkIn = addMinutes(when, -checkInLeadMinutes)
+// "3:30 PM": when Gonna will check in for a plan, `lead` minutes before it (Settings), or
+// null if that moment has passed or check-ins are off.
+export function checkInTime(when: string, now: string, lead: CheckInLead) {
+  if (lead === null) return null
+  const checkIn = addMinutes(when, -lead)
   return checkIn >= now ? formatShortTime(checkIn.slice(11, 16)) : null
 }
 
-// The planned plan whose check-in window (the 30 minutes before it) contains `now`.
-export function findDuePlan(plans: Plan[], now: string) {
-  const windowEnd = addMinutes(now, checkInLeadMinutes)
+// The planned plan whose check-in window (the `lead` minutes before it) contains `now`;
+// none when check-ins are off.
+export function findDuePlan(plans: Plan[], now: string, lead: CheckInLead) {
+  if (lead === null) return undefined
+  const windowEnd = addMinutes(now, lead)
   return plans
     .filter(
       (plan): plan is Plan & { when: string } =>
@@ -212,9 +213,9 @@ export const partOfDay = (when: string) => {
   return minutes < 12 * 60 ? 'morning' : minutes < 17 * 60 ? 'afternoon' : 'evening'
 }
 
-// "the plan from that reel" until it has a real name.
+// "the plan from that reel" (or link) until it has a real name.
 export const planName = (plan: Plan) =>
-  plan.title === savedPlaceholderTitle ? 'the plan from that reel' : plan.title
+  hasName(plan.title) ? plan.title.trim() : `the plan from that ${linkNoun(plan)}`
 
 // "Next week": the first free window that fits the plan, at least 7 days after its time or
 // now, whichever is later (so a plan that already passed doesn't land in the past again).

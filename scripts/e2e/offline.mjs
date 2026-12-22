@@ -1,7 +1,8 @@
-// Keeps the browser checks off the internet: the seed plans' Unsplash photos come from
-// scripts/visual/fixtures and Google Fonts gets an empty stylesheet (the browser falls back
-// to system fonts). No check looks at fonts or photo pixels, and a slow or dropped network
-// can otherwise stall a page's "load" event for 30 seconds.
+// A backstop that keeps the browser checks off the internet. The app serves its own fonts
+// (public/fonts) and seed photos (public/demo) and rewrites the old Unsplash seed URLs, so
+// nothing should reach these routes; if something does, the old photo comes from
+// scripts/visual/fixtures and Google Fonts gets an empty stylesheet instead of a network
+// stall.
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'

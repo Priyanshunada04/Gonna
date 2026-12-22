@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import {
   applyPlanChanges,
+  calendarChange,
   calendarOutOfDate,
   findCalendarUpdate,
   type CalendarState,
@@ -27,11 +28,52 @@ describe('applyPlanChanges', () => {
     assert.equal(second.calendarSequence, 2)
   })
 
-  test('other changes, or the same time again, are not moves', () => {
+  test('the same time again, or the same name, changes nothing', () => {
     const base = plan('a', '2026-12-08T10:00', { calendarSequence: 3 })
-    assert.equal(applyPlanChanges(base, { title: 'Tacos' }).calendarSequence, 3)
     assert.equal(applyPlanChanges(base, { when: '2026-12-08T10:00' }).calendarSequence, 3)
+    assert.equal(applyPlanChanges(base, { title: base.title }).calendarSequence, 3)
+    assert.equal(applyPlanChanges(base, { outcome: 'went' }).calendarSequence, 3)
+  })
+
+  test('a new name (title, type or area) changes the event: SEQUENCE + 1', () => {
+    const base = plan('a', '2026-12-08T10:00', { calendarSequence: 3 })
+    assert.equal(applyPlanChanges(base, { title: 'Tacos' }).calendarSequence, 4)
     assert.equal(applyPlanChanges(base, { title: 'Tacos' }).title, 'Tacos')
+    assert.equal(applyPlanChanges(base, { type: 'bakery', area: 'Mission' }).calendarSequence, 4)
+  })
+})
+
+describe('calendarChange', () => {
+  const added = plan('a', '2026-12-08T10:00', {
+    calendarAddedFor: '2026-12-08T10:00',
+    calendarAddedSequence: 0,
+  })
+  test('renamed after it was added, at the same time', () => {
+    assert.equal(calendarChange(added), undefined)
+    assert.equal(calendarChange(applyPlanChanges(added, { title: 'Tacos' })), 'renamed')
+  })
+  test('a move counts first', () => {
+    const both = applyPlanChanges(applyPlanChanges(added, { title: 'Tacos' }), {
+      when: '2026-12-15T10:00',
+    })
+    assert.equal(calendarChange(both), 'moved')
+  })
+  test('plans added before renames counted only notice moves', () => {
+    const old = { ...added, calendarAddedSequence: undefined }
+    assert.equal(calendarChange(applyPlanChanges(old, { title: 'Tacos' })), undefined)
+  })
+  test('Home offers a rename once, until Not now', () => {
+    const renamed = { ...applyPlanChanges(added, { title: 'Tacos' }), when: '2099-01-01T10:00' }
+    renamed.calendarAddedFor = renamed.when
+    assert.equal(findCalendarUpdate([renamed], '2026-12-01T09:00')?.id, 'a')
+    const dismissed = {
+      ...renamed,
+      calendarDismissedFor: renamed.when,
+      calendarDismissedSequence: renamed.calendarSequence,
+    }
+    assert.equal(findCalendarUpdate([dismissed], '2026-12-01T09:00'), undefined)
+    const again = applyPlanChanges(dismissed, { title: 'Taqueria' })
+    assert.equal(findCalendarUpdate([again], '2026-12-01T09:00')?.id, 'a')
   })
 })
 

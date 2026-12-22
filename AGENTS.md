@@ -30,26 +30,24 @@ Working rules:
 
 ## Layout
 
-- `src/app/(frontend)/GonnaApp.tsx` – the client entry: `ClockProvider` around `App`, which
-  holds the current view and the screen flow and renders one screen at a time.
+- `src/app/(frontend)/GonnaApp.tsx` – the client entry and frame; `useAppState` holds the
+  view and every handler, `AppViews.tsx` renders one screen at a time.
 - `src/components/screens/` – one file per screen (Home, Save, QuickSave, Details,
   Screenshot, Confirm, Reschedule, Lock, Moment, CheckIn, StillWant, MyWeek, FirstRun,
-  PlanMissing, InstallShortcut).
-- `src/components/ui/` – shared pieces: Icon, StatusBar, Header, WeekButton, PrimaryButton,
-  ToastRegion, PlanRow, PlanConfirmation, WhenPicker, ReelLinkCard, PlanPicture, WeekGrid,
-  WeekClashCard, DemoClock, DueBanner, CalendarButton, CalendarUpdateCard.
-- `src/hooks/` – `useMode` (real or demo; see below), `useClock` (the one "now"),
-  `useStoredState` (localStorage),
-  `usePlans`, `useCommitments` (My week and its clash queue), `useSaveFlow` (link → time →
-  details → reschedule), `useToast`, `useSpeechInput`, `useKeepFieldInView`, `useCalendar`
-  ("Add to calendar"), `useDemoControls` (the demo clock's set and reset), `useEntryRoute`
-  (what `/save?u=` and `/plan/<id>` open).
+  PlanMissing, InstallShortcut, Settings, Privacy).
+- `src/components/ui/` – shared pieces (Icon, Header, PrimaryButton, PlanRow, WeekGrid,
+  DueBanner, CalendarButton, CalendarUpdateCard, ConfirmSheet, OnboardingBar, HomeScreenTip…).
+- `src/hooks/` – `useMode` (real or demo), `useClock` (the one "now"), `useSettings`,
+  `useStoredState`, `usePlans`, `useCommitments` (My week and its clash queue), `useSaveFlow`
+  (link → time → details → reschedule), `useCalendar`, `useDemoControls`, `useEntryRoute`
+  (`/save?u=`, `/plan/<id>`), `useHomeScreenTip`, `useToast`, `useSpeechInput`.
 - `src/lib/plans.ts` – the Plan and Commitment types, seed plans and week, formatting
-  helpers, `findDuePlan`, `nextWeekWhen`. `src/lib/reel-extraction.ts`,
-  `src/lib/screenshot.ts` (browser-side resize and thumbnail), `src/lib/week.ts`.
-- `src/app/(frontend)/styles.css` – the CSS entry: Google Fonts, `@import 'tailwindcss'`,
+  helpers, `findDuePlan`, `nextWeekWhen`; `plan-name.ts` (`planLabel`), `reel-extraction.ts`,
+  `screenshot.ts` (browser-side resize and thumbnail), `week.ts`.
+- `src/app/(frontend)/styles.css` – the CSS entry: `src/styles/fonts.css` (Archivo and Inter
+  from `public/fonts/`, OFL), `@import 'tailwindcss'`,
   then `src/styles/tokens.css` and the parts in `src/styles/` in cascade order (base, voice,
-  home, save, confirm, moment, my-week, demo-clock, layout, controls, a11y). Keep that
+  home, save, confirm, moment, my-week, demo-clock, settings, layout, controls, a11y). Keep that
   order; add new rules to the part they belong to.
 - `src/styles/tokens.css` – every color, type size, spacing step, radius, shadow and motion
   duration, named by role (`--color-accent`, `--color-text-muted`, `--radius-card`,
@@ -62,8 +60,8 @@ Working rules:
   "When do you want to go?" for that link (falls back to the "Save a reel" link screen).
 - `src/app/(frontend)/plan/[id]/page.tsx` – `/plan/<id>`, the link inside a calendar event
   (see Calendar reminders below).
-- `src/lib/reel-link.ts` – `parseReelLink` (http(s)-only link check shared by `/save?u=` and
-  the in-app link field) and `describeReelLink`.
+- `src/lib/reel-link.ts` – `parseReelLink` (http(s)-only, shared by `/save?u=` and the link
+  field), `describeReelLink`, `linkKind`.
 - `src/lib/ics.ts` (the .ics file), `src/lib/calendar.ts` (moves and the "new time" offer),
   `src/lib/shortcut.ts` (the iOS Shortcut's iCloud link). Pure; unit-tested.
 - `src/lib/free-time.ts` – the free-time engine (see Free time below).
@@ -95,14 +93,17 @@ share state. Storage keys and the migration live in `src/lib/storage.ts`.
 
 - **Real:** `useClock()` is the device's local time ("YYYY-MM-DDTHH:MM"), re-read every 30 s
   and on `visibilitychange`/`focus`. It starts empty (`gonna.real.plans`,
-  `gonna.real.commitments`). The first plain open shows the first-run screen ("Set up my
-  week" / "Try the demo"; `gonna.firstRunDone`); a shared `/save?u=` link skips it. Home's
+  `gonna.real.commitments`). The first plain open starts the first run, three steps under a
+  minute, each with "Step n of 3" and a skip (`OnboardingBar`): 1, what Gonna and its AI do
+  ("Set up my week", "Try the demo", "Skip setup"); 2, My week; 3, one save (Save a reel).
+  Leaving step 1 sets `gonna.firstRunDone`; a shared `/save?u=` link skips it. Home's
   greeting has no name. No demo clock and no lock screen.
-  - Banner (`findBannerPlan`, `src/lib/check-ins.ts`): from 30 minutes before a plan until
-    30 minutes after it starts, while unanswered, Home shows its moment card at the top.
+  - Banner (`findBannerPlan`, `src/lib/check-ins.ts`): from the check-in time (Settings; 30
+    minutes before unless changed, none when off) until 30 minutes after a plan starts, while unanswered, Home shows its moment card at the top.
     "Not now" stores `bannerDismissedFor` (the plan's time; a moved plan shows it again).
   - "Did you make it?" (`findCatchUpCheckIn`): checked on every tick and open, from Home.
-    Due at 8 PM on the plan's day (or its own time if later); a missed evening is asked at
+    Due at the evening check-in time (Settings; 8 PM unless changed) on the plan's day (or
+    its own time if later); a missed evening is asked at
     the next open, oldest first, one at a time, once per plan (`checkInAskedAt`), and only
     for plans from the last 7 days. Older unanswered plans stay on Home without a question.
 - **Demo:** "Try the demo" or `?demo=1` (stored as `gonna.mode`; the parameter is dropped
@@ -114,6 +115,30 @@ share state. Storage keys and the migration live in `src/lib/storage.ts`.
   demo keys once (`migrateLegacyKeys`) and the old keys removed.
 - New ids come from `newId` (time plus a random part), never `Date.now()` alone.
 
+## Settings
+
+Home's gear (a 44px icon button named "Settings", next to "My week"; Home only) opens
+`SettingsScreen`. Choices live in `src/lib/settings.ts` (`cleanSettings` repairs anything
+stored that isn't on offer) and are kept per mode (`gonna.<mode>.settings`, `useSettings`).
+
+- **Check in before a plan:** 15, 30 (default) or 60 minutes, or Off. Drives Home's banner,
+  the demo's notification window (`findDuePlan`), "I'll check in at …" on the Saved step and
+  the alarm in calendar files added from then on (Off: no banner, no notification, no line,
+  no VALARM).
+- **Evening check-in:** 6–11 PM, default 8 PM: when "Did you make it?" comes (both modes).
+- **AI reading of screenshots:** On (default) or Off. Off: the Saved step offers "Type the
+  details" instead of "Add a screenshot", which opens the same details form empty
+  (`typeDetails`); nothing is sent to `/api/analyze-reel`.
+- Real mode: "Try the demo", and "Delete all my data", which asks first in an in-app sheet
+  (`ConfirmSheet`; "Keep my data" has focus, Escape cancels) and then removes
+  `gonna.real.*` and `gonna.firstRunDone` (`deleteRealData`) and starts again at the first
+  run. The demo's data is never touched.
+- Demo mode: "Reset demo data" (moved from the demo clock's sheet).
+- The app remounts after a mode switch or a delete (`useMode`'s `epoch`); a `/save?u=` or
+  `/plan/<id>` entry isn't replayed once the address is back at `/`.
+- `GonnaApp.tsx` renders the frame; the state and handlers are in `src/hooks/useAppState.ts`
+  and the screen switch in `src/app/(frontend)/AppViews.tsx`.
+
 ## Calendar reminders
 
 A web app can't wake a closed phone, so real reminders come from the phone's own calendar.
@@ -121,20 +146,19 @@ Real mode only; the demo has no calendar (its dates are past and its data stays 
 
 - **Add to calendar** (`useCalendar`, `CalendarButton`, a 44px text link): on the Saved step
   and on the moment card of a planned plan with a time. One tap downloads one .ics
-  (`buildIcs`): named by `calendarTitle` (the plan's name once it has one, else the type and
-  area the AI read, else "Gonna plan"; never "Saved reel"), start and end in UTC from the
-  device's time zone (90 minutes, trips 4 hours),
-  the area as the location if known, the reel link and `<this address>/plan/<id>` in the
-  notes, and an alarm 30 minutes before. Nothing reaches the calendar without the tap. The
-  tap records `calendarAddedFor` (the plan's time).
-- **Moves:** every change of a plan's time goes through `updatePlan`, which raises
-  `calendarSequence` (`applyPlanChanges`). The event's UID (`<id>@gonna`) never changes and
-  its SEQUENCE is that count, so a calendar that understands updates can replace the event.
-  A downloaded file still can't change an event, so once a plan that was added has moved,
-  Home shows "[Plan] moved to [time]" with "Add the new time" and "Not now"
-  (`findCalendarUpdate`, `calendarDismissedFor`), and the moment card offers "Add the new
-  time to my calendar". Both say "If your calendar still shows the old time, delete that
-  one." (macOS Calendar replaces the event in place: same UID, higher SEQUENCE.)
+  (`buildIcs`): named by `calendarTitle` (= `planLabel`, see Save flow), start and end in UTC
+  from the device's time zone (90 minutes, trips 4 hours), the area as the location if
+  known, the reel link and `<this address>/plan/<id>` in the notes, and an alarm at the
+  check-in time from Settings (none when off). Nothing reaches the calendar without the tap.
+  The tap records `calendarAddedFor` and `calendarAddedSequence`.
+- **Moves and renames:** every change of a plan's time or name (title, type, area) goes
+  through `updatePlan`, which raises `calendarSequence` (`applyPlanChanges`); the UID
+  (`<id>@gonna`) never changes. Once an added plan changes (`calendarChange`), Home shows
+  "[Plan] moved to [time]" / "[Plan] has a new name" with "Add the new time" / "Update the
+  calendar event" and "Not now" (`findCalendarUpdate`), and the moment card offers the same.
+  Both say "If your calendar still shows the old time (name), delete that one." macOS and
+  iPhone Calendar (tested on production in Safari: after "Next week" + "Add the new time" it
+  updated the same event) replace it in place, so no `/api/ics`; the line is for other apps.
 - **`/plan/<id>`** opens real mode (leaving the demo), skips the first run, waits until the
   plans are read, then shows the plan's moment card, or "This plan isn't on this phone."
   (`PlanMissingScreen`) with "Go to Home". Plans stay on the device and browser they were
@@ -147,8 +171,18 @@ Real mode only; the demo has no calendar (its dates are past and its data stays 
 ## Save flow
 
 Link first, details second. Both ways in (`/save?u=` and Home → "Save a reel", which asks
-only for the link) share one flow: pick a time → the plan is saved right away as
-"Saved reel" → an optional step offers a screenshot (analyze → confirm) or a short name.
+only for the link) share one flow: pick a time → the plan is saved right away, unnamed →
+the Saved step asks "What is it?" (one field, nothing filled in, skippable), or offers a
+screenshot (analyze → confirm; Confirm asks "What is it?" on the name row when the read
+found no name) or, with AI reading off or a link that isn't a reel, "Type the details".
+"What is it?" fits principle 2: the one question at save time is still "When?"; the plan
+already exists, and the name is asked only when nothing gave one and can be skipped.
+- **Names** (`plan-name.ts`): an unnamed plan (`title` '' or the old "Saved reel") is shown
+  as `planLabel`: type · area if read, else "Instagram reel" / "TikTok reel" / "Link from
+  <host>" (`linkKind` in `reel-link.ts`: Instagram /reel/, /reels/, /p/, /tv/, /share/;
+  TikTok /@user/video/, vm./vt.tiktok.com, /t/). Any other link is called a link
+  ("This isn't a reel, so Gonna can't read it. Name it yourself."), with no screenshot step.
+
 The step right after saving confirms "Saved for [day, time]. I'll check in at [30 min
 before]."; finishing it returns to Home. In the demo, the lock-screen notification appears
 only when the demo clock is set inside a plan's 30-minute check-in window; its copy uses only
@@ -166,9 +200,7 @@ past midnight, so it's timezone- and DST-proof. Times always show AM/PM ("free u
 
 - "When do you want to go?" shows the 3 best windows (one per day, soonest, starting at
   least 60 minutes from now) plus "This weekend" and "Someday". The window's end is saved as
-  the plan's `freeUntil`.
-- Someday means no time: `when: null`, no check-in, no notification, listed under Someday
-  on Home.
+  the plan's `freeUntil`. Someday: `when: null`, no check-in or notification.
 - After details are added, if the chosen time clashes with the opening hours or the type's
   usual times (bakery/café mornings, restaurant lunch or dinner, museum/outdoors daytime,
   event evenings), a screen offers "[Name] closes at [time]. Move to [best window]?" with
@@ -183,19 +215,13 @@ past midnight, so it's timezone- and DST-proof. Times always show AM/PM ("free u
 In the demo, the clock starts on Sun, Nov 15, 7 AM (a bakery's top pick is "Today 8 AM · free until
 1 PM").
 
-- "Tell me your week, the way you'd say it to a friend": voice first. A large centered mic
-  under the heading, labeled "Tap to talk" → "Listening… tap to stop" → "Reading your
-  week…", with a live transcript box and a Stop button while listening; after stopping, what
-  was heard is in an editable text box. Until the mic is really capturing, the status says
-  "Getting the mic ready…". Browsers end recognition sessions on their own (pauses, ~1 min,
-  network blips); `useSpeechInput` starts a new one until Stop is tapped (giving up after 3
-  sessions in a row that hear nothing), keeps words still in progress when a session ends,
-  and writes a result reported final twice only once. "or type it instead" reveals the text box. Without
-  speech recognition, or when the mic is refused, the text box shows directly with "Voice
-  isn't available here. Type your week instead." The hint is "e.g. Gym Mon, Wed, Fri 7–8 AM…" when the
-  week is empty, otherwise "Tell me what changed, e.g. Midterm Thursday 2–4". "Read my week"
-  stays disabled (saying why) until there's text, then posts `{ text, today, current }`
-  to `/api/parse-week`; `today` is the clock's date (`useClock`) and `current` is My week with ids.
+- "Tell me your week, the way you'd say it to a friend": voice first (a large mic, "Tap to
+  talk" → "Getting the mic ready…" → "Listening… tap to stop" → "Reading your week…", a live
+  transcript and Stop), then an editable text box; "or type it instead" shows the box, and
+  without speech recognition or mic access it shows directly ("Voice isn't available here.
+  Type your week instead."). `useSpeechInput` restarts sessions the browser ends until Stop
+  (gives up after 3 silent ones) and writes each final result once. "Read my week" (disabled,
+  saying why, until there's text) posts `{ text, today, current }` to `/api/parse-week`.
 - The route calls Claude like analyze-reel does (`claude-opus-5-5`, `output_config.format`
   JSON schema, effort medium, server-side refusal fallback) and returns a checked reply:
   `mode` replace (a whole week in `commitments`) or update (new items in `commitments`, ids in
@@ -206,14 +232,29 @@ In the demo, the clock starts on Sun, Nov 15, 7 AM (a bakery's top pick is "Toda
   comes back empty with a time question. One-off and skipped dates must be within 14 days.
   The browser runs the same check on the reply. Errors stay generic: `Invalid week.` (400)
   or `The week could not be read.` (502/503).
-- The result shows on the week grid (drawn from the data, Monday first, 6 AM–10 PM) with the
-  question card; changed rows are highlighted. "Looks right" applies it; a time or
-  this-week-or-every-week question needs an answer first, an unlabeled block can stay "Busy".
+- The result shows on the week grid (`WeekGrid`: Monday first, 6 AM–10 PM, the list's colors,
+  a list per day with every block named for screen readers) and the question card; changed
+  rows are highlighted. "Looks right" applies it (time and repeat questions need an answer;
+  an unlabeled block can stay "Busy").
   Remove (with Undo) and "Add a study block today" still work.
 - After any week change, `findNewClashes` lists upcoming plans that now run into a commitment
   they didn't before. My week asks about each: "[Plan] clashes with [commitment]. Move to
   [best window]?" with Move / Keep my time. Plans only move on Move; a kept clash isn't asked
   again.
+
+## Failure states
+
+A plan is saved before any AI step, so a failure never loses one. AI requests go through
+`useAiRequest` (`src/lib/ai-failure.ts`): refused while offline (`useOnline`; "You're
+offline. This needs the internet; it'll work when you're back."), "Taking longer than
+usual…" after 15 s, given up after 45 s. The screenshot step stays put and explains: AI down
+or timed out → "Try again" + "Name it myself"; 400 or a read with nothing in it → "Gonna
+couldn't read this screenshot. Try a clearer one, or name it yourself."; 429 → "Too many
+tries. Try again after [Retry-After as a clock time]." My week keeps its note, adds the 429
+time, and its button says "Try again". A plan saved offline (`savedOffline`) shows "Not read
+yet · Read now" on Home once online. If the plans can't be stored, Home says "Gonna couldn't
+save your newest plan. This phone's storage for Gonna is full." with "Remove pictures from
+past plans" (every plan but the newest), which retries the save.
 
 ## UI conventions
 
@@ -259,11 +300,10 @@ size (1 byte–8 MB), calls Claude via `@anthropic-ai/sdk` (`claude-opus-5-5`, i
 `output_config.format` JSON schema, server-side refusal fallback), validates the result
 (including the 0–1 confidence range, which the schema can't express), and returns
 `{ name, type, area, hours, cost, dates }`, each `{ value, source, confidence }`.
-`type.value` is a category, never copied text: one of bakery, café, restaurant, event,
-museum, outdoors, trip, activity, other, or empty (enforced by the schema enum and the
-checks); `type.source` quotes the visible evidence.
-Errors are deliberately generic: `Invalid screenshot.` (400) or
-`The screenshot could not be read.` (502/503).
+`type.value` is a category, never copied text (bakery, café, restaurant, event, museum,
+outdoors, trip, activity, other, or empty; schema enum and checks); `type.source` quotes the
+evidence. Errors are generic: `Invalid screenshot.` (400) or `The screenshot could not be
+read.` (502/503).
 
 Keep the prompts, schemas, checks and error messages (both routes) stable unless asked to
 change them.
@@ -295,6 +335,22 @@ paid service:
   check Vercel's logs before changing the prompt or the cap. parse-week: 4096 (largest
   measured 1,089 for a 330-character week, Dec 1, 2026, after the prompt change; raised
   for long weeks of up to 2,000 characters). analyze-reel: still 16000, not measured yet.
+- **Safe logs:** a failure is logged by `failureReason()` (`src/lib/log-safe.ts`): only its
+  fixed message or the error's name, since a JSON parse error quotes the model's text.
+- **IP purge:** `api-guard.ts` drops an IP's count as soon as its hour is over.
+
+## Privacy
+
+`PrivacyScreen` (Settings → Privacy, and "What's sent and kept" on the screenshot step) is
+the privacy note. Every sentence must stay true: point to the code or a linked page
+(MDN SpeechRecognition, Vercel's Privacy Notice, WebKit's 7-day cap post, Anthropic's
+Commercial Terms and DPA). Change the code and the note together.
+- Nothing is loaded from another site: fonts and seed photos are in `public/`, old stored
+  Unsplash seed URLs are rewritten (`seed-images.ts`). `scripts/e2e/privacy.mjs` fails on
+  any request that isn't to the app.
+- **Home Screen tip** (`HomeScreenTip`, `home-screen.ts`): iPhone Safari only, not already
+  on the Home Screen, real mode, after the first plan; once ("Got it" or "Why?", which opens
+  the note at "What stays on this phone"). Stored in `gonna.real.homeScreenTip`.
 
 ## Commands
 
@@ -307,33 +363,29 @@ Use pnpm (`npx pnpm@10` if it isn't installed).
 - `node scripts/parse-week-live.mjs` – by hand, with `pnpm dev` running and the key set: sends
   the sample week to `/api/parse-week` (a real, billed Claude call) and checks the reply
   against `my-week.ts`. Not part of `pnpm test`.
-- `pnpm test:e2e` – with `pnpm dev` running, three suites in the installed Google Chrome via
-  `playwright-core`: `scripts/e2e/clickthrough.mjs` walks the demo (demo mode, both ways into
-  saving a reel, My week, outcomes); `scripts/e2e/real-time.mjs` checks real mode with
-  Playwright's clock (first run, demo on and off, old keys, the banner, "Did you make it?"
-  catch-up, no past suggestions); `scripts/e2e/calendar.mjs` checks "Add to calendar" (the
-  downloaded .ics), moves, `/plan/<id>`, `/save?u=` links and the hidden Shortcut screen.
-  `/api/analyze-reel` and `/api/parse-week` are mocked, and
-  Unsplash and Google Fonts are served locally (`scripts/e2e/offline.mjs`), so a flaky
-  network can't stall a page load. Screenshots go to `test-results/e2e/` (git-ignored). Env:
-  `E2E_BASE_URL`, `CHROME_PATH`, `E2E_SCREENSHOTS`.
+- `pnpm test:e2e` – with `pnpm dev` running, eight suites in `scripts/e2e/` (installed
+  Chrome via `playwright-core`; both APIs mocked; `offline.mjs` backstops any outside
+  request): `clickthrough` (the demo; sections in `demo/`), `real-time` (real mode with
+  Playwright's clock), `calendar` (.ics, moves, renames, `/plan/<id>`, `/save?u=`, Shortcut),
+  `settings`, `privacy` (no request leaves the app), `onboarding`, `names` (names, link
+  kinds), `failures` (failure states). Screenshots go to `test-results/e2e/` (git-ignored).
+  Env: `E2E_BASE_URL`, `CHROME_PATH`, `E2E_SCREENSHOTS`.
 - `pnpm test:visual` – with `pnpm dev` running, captures every view at 390×844: the demo's
-  seeded and empty states and eight real-mode views at fixed times
-  (`scripts/visual/snapshots.mjs`: mocked APIs, seed photos from `scripts/visual/fixtures/`,
-  the real Archivo and Inter files from `scripts/visual/fixtures/fonts/` instead of Google
-  (`local-fonts.mjs`), fixed Chrome text flags, any request not to the app or a local fixture
+  seeded and empty states and real-mode views at fixed times (`scripts/visual/snapshots.mjs`
+  runs `views.mjs` and `views-phase4.mjs`; mocked APIs, the app's photos and fonts, fixed Chrome
+  text flags (`local-fonts.mjs`), any request not to the app or a local fixture
   logged as `OUTSIDE` and failing the run, reduced motion, waits for fonts
   and decoded images; the pixel compare is `compare.mjs`) and compares them pixel by pixel with
-  the latest approved set, `docs/visual/phase-3/` (what changed and why:
-  `docs/visual/phase-3/CHANGES.md`). A refactor must keep all 43 identical. When a change is
+  the latest approved set, `docs/visual/phase-4/` (what changed and why:
+  `docs/visual/phase-4/CHANGES.md`). A refactor must keep all 62 identical. When a change is
   meant to look different, capture a new set with `--out <dir>`. `docs/visual/baseline/` is
   the case study's "before" set; never overwrite it without asking.
 
 ## Rules
 
 - Don't change screens, styles or copy unless asked.
-- `next/image` runs with `images.unoptimized: true`; images are remote Unsplash URLs or
-  `data:` previews. No custom loader.
+- `next/image` runs with `images.unoptimized: true`; images are the app's own files in
+  `public/demo/` or `data:` previews. No custom loader.
 - Vercel caps request bodies at 4.5 MB; keep the browser-side resize in place.
 
 <!-- BEGIN:nextjs-agent-rules -->
